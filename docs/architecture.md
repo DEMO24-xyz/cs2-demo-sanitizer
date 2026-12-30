@@ -27,9 +27,9 @@ For example, if a rewritten Snappy payload shrinks by eight bytes and its length
 The [archive processor](../cs2_demo_sanitizer/demo.py) chooses a strategy based on whether it can reread the source.
 
 - **Local file.** The first pass calculates the new offsets. The second writes the corrected archive and checks that the input stayed the same. An already clean archive is copied byte for byte.
-- **Signed URL.** The [single-pass writer](../cs2_demo_sanitizer/one_pass.py) fetches the source once, reserves space for the header in a temporary archive, then fills in the offsets and computes the checksum.
+- **Signed URL.** The [single-pass writer](../cs2_demo_sanitizer/one_pass.py) fetches the source once, reserves space for the header in a temporary archive, then fills in the offsets. It rereads the temporary archive twice, first to compute the checksum and again for verification.
 
-Both paths reread the temporary archive for verification. In that pass, the CLI checks the offsets, decoded length and frame digest and confirms that no further edits are needed. It publishes the verified file with a hard link to avoid overwriting a destination created during processing. A dry run stops after scanning the input.
+During verification, both paths check the offsets, decoded length and frame digest and confirm that no further edits are needed. The CLI publishes the verified file with a hard link to avoid overwriting a destination created during processing. A dry run stops after scanning the input.
 
 ## Magic Eraser · verify while streaming
 
@@ -37,9 +37,11 @@ Both paths reread the temporary archive for verification. In that pass, the CLI 
 
 The [native stream](../cs2_demo_sanitizer/_stream_native.pyx) checks each rewritten [Snappy block](../cs2_demo_sanitizer/_snappy_native.pyx). When only literal bytes change, it checks that every unchanged copy still produces the intended bytes. It decodes repaired or recompressed blocks again. `DEBUG_VERIFY_SNAPPY=1` forces that second decode for every rewritten block.
 
-If [replacement audio](../cs2_demo_sanitizer/_replacement_stream_native.pyx) cannot fit, the worker retries that frame with silence and preserves any SteamID edits. If a required edit still cannot fit, the transfer stops. **Discard partial downloads.** The server cannot retract bytes already sent.
+For [replacement audio](../cs2_demo_sanitizer/_replacement_stream_native.pyx), individual supported Opus packets shorter than 40 bytes are silenced. If replacement fails to fit the exact Snappy size, the worker retries the entire frame with silence and preserves any SteamID edits. If a required edit still cannot fit, the transfer stops. **Discard partial downloads.** The server cannot retract bytes already sent.
 
-[SteamID mappings](../cs2_demo_sanitizer/identity_stream.py), decoder state and caches belong to one recording. A [disconnect](../cs2_demo_sanitizer/api_lifecycle.py) cancels the job and the server reaps the worker. Names and identifiers in free text can remain. See [API and deployment](../README.md#api-and-deployment) for signed URL handling and [native setup](../README.md#run-the-api-without-docker) for build instructions.
+With [SteamID randomization](../cs2_demo_sanitizer/identity_stream.py) enabled, the worker reads ahead after the file header to find the signon commands, then replays the buffered frames. The transfer stops if this lookahead exceeds 4,096 frames or 16 MiB.
+
+SteamID mappings, decoder state and caches belong to one recording. A [disconnect](../cs2_demo_sanitizer/api_lifecycle.py) cancels the job and the server reaps the worker. Names and identifiers in free text can remain. See [API and deployment](../README.md#api-and-deployment) for signed URL handling and [native setup](../README.md#run-the-api-without-docker) for build instructions.
 
 ## Independent verification
 
