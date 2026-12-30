@@ -1,0 +1,46 @@
+# Demo inputs, outputs, and downloads (including compressed variants)
+sample-demos/
+test-demos/
+demos/
+downloads/
+*.[dD][eE][mM]
+*.[dD][eE][mM].*
+*.partial
+*.part
+*.crdownload
+*.pstats
+*.prof
+*.log
+
+# Python environments, caches, and build artifacts
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local editor and operating system files
+.DS_Store
+.idea/
+.vscode/
+cs2_demo_sanitizer/*_native*.so
+cs2_demo_sanitizer/*_native*.pyd
+
+cs2_demo_sanitizer/identity*.so
+cs2_demo_sanitizer/identity*.pyd

@@ -1,0 +1,35 @@
+:root {
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  background: #101010;
+}
+
+* { box-sizing: border-box; }
+::selection { background: #bdbdbd; color: #111; }
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.shell {
+  width: min(100%, 660px);
+}
+
+.download-row { display: flex; gap: 10px; }
+#signed-url, button { min-height: 42px; border-radius: 7px; font: inherit; }
+#signed-url { flex: 1; min-width: 0; padding: 0 12px; border: 1px solid #494949; background: #111111; color: #f2f2f2; }
+.format-option { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; color: #ddd; cursor: pointer; }
+.format-option input { margin: 0; width: 16px; height: 16px; accent-color: #bdbdbd; }
+button { flex: none; padding: 0 16px; border: 1px solid #bdbdbd; background: #bdbdbd; color: #111; cursor: pointer; }
+button:hover:not(:disabled) { background: #d0d0d0; }
+button:disabled { opacity: .55; cursor: wait; }
+input:focus-visible, button:focus-visible { outline: 2px solid #d6d6d6; outline-offset: 3px; }
+
+@media (max-width: 480px) {
+  body { padding: 16px; }
+}

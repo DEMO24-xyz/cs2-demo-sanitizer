@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="last-updated" content="{{LAST_UPDATED}}">
+  <title>Magic Eraser</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <form id="scrub-form" method="get" action="/download" target="download-frame" autocomplete="off">
+      <div class="download-row">
+        <input id="signed-url" name="signedUrl" type="url" inputmode="url" aria-label="Signed demo URL" required pattern="https://.+" autocomplete="off" spellcheck="false">
+        <button id="submit" type="submit">Download</button>
+      </div>
+      <input type="hidden" name="format" value="zst">
+      <label class="format-option"><input type="checkbox" name="replace" value="1"> Replace </label>
+      <label class="format-option"><input type="checkbox" name="noId" value="1"> no id </label>
+    </form>
+    <iframe name="download-frame" id="download-frame" title="Download response" hidden></iframe>
+  </main>
+</body>
+</html>

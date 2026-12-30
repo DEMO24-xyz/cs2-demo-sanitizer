@@ -1,0 +1,20 @@
+# Only send source, browser assets, dependency manifests and notices to Docker.
+**
+!Dockerfile
+!LICENSE
+!cs2-demo-sanitizer.py
+!requirements.txt
+!requirements-api.txt
+!cs2_demo_sanitizer/
+!cs2_demo_sanitizer/*.py
+!cs2_demo_sanitizer/web/
+!cs2_demo_sanitizer/web/*.html
+!cs2_demo_sanitizer/web/*.css
+!cs2_demo_sanitizer/web/*.js
+!build_native.py
+!build_codecs.py
+!requirements-build.txt
+!cs2_demo_sanitizer/*.pyx
+!cs2_demo_sanitizer/*.pxd
+!cs2_demo_sanitizer/assets/
+!cs2_demo_sanitizer/assets/default_replacement_sound.opus

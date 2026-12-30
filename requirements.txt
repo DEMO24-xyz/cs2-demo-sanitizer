@@ -1,0 +1,4 @@
+cramjam==2.11.0
+bitarray==3.13.0
+zstandard==0.25.0
+xxhash==4.1.0
