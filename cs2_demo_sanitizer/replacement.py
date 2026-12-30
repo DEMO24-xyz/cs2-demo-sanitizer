@@ -20,7 +20,7 @@ def load_packets() -> bytes:
     pending = bytearray()
     pos = 0
     while pos < len(data):
-        if len(data) - pos < 27 or data[pos:pos + 5] != b"OggS\x00":
+        if len(data) - pos < 27 or data[pos : pos + 5] != b"OggS\x00":
             raise RuntimeError("Invalid replacement sound Ogg page")
         flags = data[pos + 5]
         count = data[pos + 26]
@@ -32,7 +32,7 @@ def load_packets() -> bytes:
         if body + sum(laces) > len(data):
             raise RuntimeError("Truncated replacement sound Ogg page")
         for length in laces:
-            pending.extend(data[body:body + length])
+            pending.extend(data[body : body + length])
             body += length
             if length < 255:
                 packets.append(bytes(pending))
@@ -45,6 +45,6 @@ def load_packets() -> bytes:
         raise RuntimeError("Replacement sound must be mono Opus")
     if not tags.startswith(b"OpusTags"):
         raise RuntimeError("Missing replacement sound Opus tags")
-    if not audio or any(len(packet) != 40 or packet[0] != 0xf0 for packet in audio):
+    if not audio or any(len(packet) != 40 or packet[0] != 0xF0 for packet in audio):
         raise RuntimeError("Unsupported replacement sound Opus packets")
     return b"".join(audio)

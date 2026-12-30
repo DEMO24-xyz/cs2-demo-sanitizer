@@ -1,4 +1,5 @@
 """Sanitize voice and player text chat in CS2 SourceTV demos."""
+
 import argparse
 import struct
 import sys
@@ -20,7 +21,9 @@ class SafeArgumentParser(argparse.ArgumentParser):
 def main():
     parser = SafeArgumentParser(description=__doc__)
     parser.add_argument("source", nargs="?", help="input Zstandard archive, or HTTPS URL")
-    parser.add_argument("--url-stdin", action="store_true", help="read an HTTPS URL from standard input")
+    parser.add_argument(
+        "--url-stdin", action="store_true", help="read an HTTPS URL from standard input"
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("-o", "--output", help="new .dem.zst file")

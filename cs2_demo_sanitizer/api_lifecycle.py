@@ -1,9 +1,11 @@
 """Lifetime of a single download, including disconnects."""
+
 import asyncio
 
 
 class DisconnectGuard:
     """Watch the download request for disconnects while it is processed."""
+
     def __init__(self, app):
         self.app = app
 

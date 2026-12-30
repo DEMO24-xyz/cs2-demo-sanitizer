@@ -7,6 +7,7 @@ From the project root run
 To measure another build, set PYTHONPATH to its package parent directory.
 Generation, decoder setup and output fingerprinting are outside the timer.
 """
+
 import argparse
 import gc
 import hashlib
@@ -81,18 +82,26 @@ def owner(root_count):
     varint = native.ValueDecoder(native.ValueKind.VARINT)
     # Nested attribute and raw value exercise ordered, persistent state.
     result.descriptors = [
-        ('scalar', fixed(8), None), ('scalar', fixed(16), None),
-        ('scalar', varint, None), ('pointer', ('child', 0), None),
-        ('scalar', fixed(1), None), ('scalar', fixed(32), None),
-        ('scalar', varint, None), ('scalar', fixed(12), None),
-        ('scalar', result._fixed_id, None), ('scalar', fixed(5), None),
-        ('scalar', varint, None), ('scalar', fixed(24), None),
-        ('scalar', _attribute, None), ('scalar', _attribute_value, None),
-        ('scalar', fixed(10), None), ('scalar', varint, None),
+        ("scalar", fixed(8), None),
+        ("scalar", fixed(16), None),
+        ("scalar", varint, None),
+        ("pointer", ("child", 0), None),
+        ("scalar", fixed(1), None),
+        ("scalar", fixed(32), None),
+        ("scalar", varint, None),
+        ("scalar", fixed(12), None),
+        ("scalar", result._fixed_id, None),
+        ("scalar", fixed(5), None),
+        ("scalar", varint, None),
+        ("scalar", fixed(24), None),
+        ("scalar", _attribute, None),
+        ("scalar", _attribute_value, None),
+        ("scalar", fixed(10), None),
+        ("scalar", varint, None),
     ]
-    result.serializers = {(f'root{i}', 0): list(range(12)) for i in range(root_count)}
-    result.serializers[('child', 0)] = list(range(12, 16))
-    result.classes = {i: f'root{i}' for i in range(root_count)}
+    result.serializers = {(f"root{i}", 0): list(range(12)) for i in range(root_count)}
+    result.serializers[("child", 0)] = list(range(12, 16))
+    result.classes = {i: f"root{i}" for i in range(root_count)}
     result.max_classes = root_count
     return result
 
@@ -108,15 +117,13 @@ def update(bits, rng, create, entity, root_count, identity_rate, reused_paths):
     if reused_paths is not None:
         paths = reused_paths
     else:
-        scalar_fields = rng.sample(
-            [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11], rng.choice([5, 6, 7, 8, 9])
-        )
+        scalar_fields = rng.sample([0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11], rng.choice([5, 6, 7, 8, 9]))
         if 8 in scalar_fields and rng.random() >= identity_rate:
             scalar_fields.remove(8)
         paths = [(field,) for field in scalar_fields]
         if rng.random() < identity_rate:
             paths.extend([(3, 0), (3, 1)])
-            if rng.random() < .3:
+            if rng.random() < 0.3:
                 paths.extend([(3, 2), (3, 3)])
         paths.sort()
     prev = -1
@@ -153,7 +160,7 @@ def update(bits, rng, create, entity, root_count, identity_rate, reused_paths):
         if len(path) == 2:
             child = path[1]
             if child == 0:
-                bits.varint(317 if rng.random() < .65 else 42)
+                bits.varint(317 if rng.random() < 0.65 else 42)
             elif child == 1:
                 bits.put(rng.getrandbits(32), 32)
             elif child == 2:
@@ -182,8 +189,13 @@ def workload(seed, packets, entities, root_count, identity_rate, reuse_rate):
         for entity in range(entities):
             paths = rng.choice(reusable) if rng.random() < reuse_rate else None
             fields += update(
-                bits, rng, packet == 0 or packet % 29 == 0,
-                entity + (packet // 29) * entities, root_count, identity_rate, paths,
+                bits,
+                rng,
+                packet == 0 or packet % 29 == 0,
+                entity + (packet // 29) * entities,
+                root_count,
+                identity_rate,
+                paths,
             )
         data.append((bits.bytes(), len(bits.bits)))
     return data, fields
@@ -203,7 +215,7 @@ def fingerprint(result, data):
     consumed = 0
     for (position, chunk), (_, expected) in zip(result, data):
         if position != expected:
-            raise RuntimeError(f'bit position mismatch: {position} != {expected}')
+            raise RuntimeError(f"bit position mismatch: {position} != {expected}")
         consumed += position
         digest.update(chunk)
     return consumed, digest.hexdigest()
@@ -212,43 +224,51 @@ def fingerprint(result, data):
 def positive(value):
     number = int(value)
     if number < 1:
-        raise argparse.ArgumentTypeError('must be positive')
+        raise argparse.ArgumentTypeError("must be positive")
     return number
 
 
 def nonnegative(value):
     number = int(value)
     if number < 0:
-        raise argparse.ArgumentTypeError('must be nonnegative')
+        raise argparse.ArgumentTypeError("must be nonnegative")
     return number
 
 
 def probability(value):
     number = float(value)
     if not 0 <= number <= 1:
-        raise argparse.ArgumentTypeError('must be between 0 and 1')
+        raise argparse.ArgumentTypeError("must be between 0 and 1")
     return number
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--packets', type=positive, default=4096)
-    parser.add_argument('--entities', type=positive, default=25)
-    parser.add_argument('--roots', type=positive, default=8, help='number of distinct class roots')
-    parser.add_argument('--identity-rate', type=probability, default=.03)
-    parser.add_argument('--reuse-rate', type=probability, default=.2,
-                        help='fraction of updates drawn from a small reusable path pool')
-    parser.add_argument('--seed', type=int, default=1729)
-    parser.add_argument('--warmups', type=nonnegative, default=1)
-    parser.add_argument('--repeats', type=positive, default=5)
+    parser.add_argument("--packets", type=positive, default=4096)
+    parser.add_argument("--entities", type=positive, default=25)
+    parser.add_argument("--roots", type=positive, default=8, help="number of distinct class roots")
+    parser.add_argument("--identity-rate", type=probability, default=0.03)
+    parser.add_argument(
+        "--reuse-rate",
+        type=probability,
+        default=0.2,
+        help="fraction of updates drawn from a small reusable path pool",
+    )
+    parser.add_argument("--seed", type=int, default=1729)
+    parser.add_argument("--warmups", type=nonnegative, default=1)
+    parser.add_argument("--repeats", type=positive, default=5)
     args = parser.parse_args()
     if args.entities > 16384:
-        parser.error('--entities must be at most 16384')
+        parser.error("--entities must be at most 16384")
     if args.roots > 16384:
-        parser.error('--roots must be at most 16384')
+        parser.error("--roots must be at most 16384")
     data, fields = workload(
-        args.seed, args.packets, args.entities, args.roots,
-        args.identity_rate, args.reuse_rate,
+        args.seed,
+        args.packets,
+        args.entities,
+        args.roots,
+        args.identity_rate,
+        args.reuse_rate,
     )
     signature = None
     for _ in range(args.warmups):
@@ -265,33 +285,40 @@ def main():
         del decoder
         observed = fingerprint(observed, data)
         if signature is not None and signature != observed:
-            raise RuntimeError('output changed between repetitions')
+            raise RuntimeError("output changed between repetitions")
         signature = observed
-        timings.append({'cpu_s': round(cpu, 6), 'elapsed_s': round(elapsed, 6)})
-    median = statistics.median(t['cpu_s'] for t in timings)
+        timings.append({"cpu_s": round(cpu, 6), "elapsed_s": round(elapsed, 6)})
+    median = statistics.median(t["cpu_s"] for t in timings)
     peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    peak_rss_mib = peak_rss / (1024 * 1024 if sys.platform == 'darwin' else 1024)
-    print(json.dumps({
-        'native': native.__file__,
-        'seed': args.seed,
-        'packets': args.packets,
-        'roots': args.roots,
-        'identity_rate': args.identity_rate,
-        'reuse_rate': args.reuse_rate,
-        'updates': args.packets * args.entities,
-        'fields': fields,
-        'fields_per_update': round(fields / (args.packets * args.entities), 3),
-        'input_bytes': sum(len(raw) for raw, _ in data),
-        'consumed_bits': signature[0],
-        'output_sha256': signature[1],
-        'warmups': args.warmups,
-        'runs': timings,
-        'median_cpu_s': median,
-        'median_wall_s': statistics.median(t['elapsed_s'] for t in timings),
-        'updates_per_cpu_s': round(args.packets * args.entities / median) if median else None,
-        'peak_rss_mib': round(peak_rss_mib, 3),
-    }, indent=2))
+    peak_rss_mib = peak_rss / (1024 * 1024 if sys.platform == "darwin" else 1024)
+    print(
+        json.dumps(
+            {
+                "native": native.__file__,
+                "seed": args.seed,
+                "packets": args.packets,
+                "roots": args.roots,
+                "identity_rate": args.identity_rate,
+                "reuse_rate": args.reuse_rate,
+                "updates": args.packets * args.entities,
+                "fields": fields,
+                "fields_per_update": round(fields / (args.packets * args.entities), 3),
+                "input_bytes": sum(len(raw) for raw, _ in data),
+                "consumed_bits": signature[0],
+                "output_sha256": signature[1],
+                "warmups": args.warmups,
+                "runs": timings,
+                "median_cpu_s": median,
+                "median_wall_s": statistics.median(t["elapsed_s"] for t in timings),
+                "updates_per_cpu_s": round(args.packets * args.entities / median)
+                if median
+                else None,
+                "peak_rss_mib": round(peak_rss_mib, 3),
+            },
+            indent=2,
+        )
+    )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

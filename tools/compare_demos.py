@@ -5,6 +5,7 @@ Run with one demo for a baseline, or two demos to compare before and after.
 The parser's voice results contain speech and player identifiers; this tool
 only reports counts and never writes or prints those results.
 """
+
 import argparse
 import sys
 
@@ -14,8 +15,10 @@ def voice_count(path):
 
     parser = DemoParser(str(path))
     if not hasattr(parser, "parse_voice"):
-        raise RuntimeError("This demoparser2 build does not provide parse_voice; "
-                           "install a build with voice support.")
+        raise RuntimeError(
+            "This demoparser2 build does not provide parse_voice; "
+            "install a build with voice support."
+        )
     return len(parser.parse_voice())
 
 
@@ -32,7 +35,10 @@ def main():
         after = voice_count(args.after)
         print(f"After: {after} decoded voice records")
         print(f"voice record count preserved: {'PASS' if before == after else 'FAIL'}")
-        print("For .dem.zst files, use verify_sanitized.py to check silence, chat clearing and packet integrity.")
+        print(
+            "For .dem.zst files, use verify_sanitized.py to check silence, chat clearing "
+            "and packet integrity."
+        )
         return 0 if before == after else 1
     except ImportError:
         print("Install the optional dependency: python -m pip install demoparser2", file=sys.stderr)

@@ -41,7 +41,7 @@ def _number(data, parts, number, default=0):
     if span is None:
         return default
     value, end = varint(data, span[0])
-    if end != span[1] or value > 0x7fffffff:
+    if end != span[1] or value > 0x7FFFFFFF:
         raise ValueError("invalid string table integer")
     return value
 
@@ -67,14 +67,14 @@ def _recompress(original, decoded, changed):
     try:
         return exact_snappy.rewrite(original, changed, previously_decoded=True)
     except ValueError as error:
-        if str(error) != 'unsupported exact-size Snappy block':
+        if str(error) != "unsupported exact-size Snappy block":
             raise
         from ._snappy_native import encode_identity_block
+
         result = encode_identity_block(changed, len(original))
         if _uncompress(result) != changed:
             raise ValueError("Snappy verification failed")
         return result
-
 
 
 class IdentityTables:
@@ -99,10 +99,10 @@ class IdentityTables:
                 start, end = span
                 if end - start != 8:
                     raise ValueError("invalid player identity")
-                original = int.from_bytes(data[start:end], 'little')
+                original = int.from_bytes(data[start:end], "little")
                 if original:
                     alias = self.ids.steam(original)
-                    _replace(out, start, end, alias.to_bytes(8, 'little'))
+                    _replace(out, start, end, alias.to_bytes(8, "little"))
         return bytes(out)
 
     def _value(self, name, key, value):
@@ -112,7 +112,7 @@ class IdentityTables:
             if key is None:
                 raise ValueError("instance baseline has no key")
             try:
-                result = self.entities.baseline(key.decode('utf-8'), value)
+                result = self.entities.baseline(key.decode("utf-8"), value)
             except UnicodeDecodeError as exc:
                 raise ValueError("invalid instance baseline key") from exc
             if len(result) != len(value):
@@ -130,9 +130,9 @@ class IdentityTables:
             index += 1 if bits.read(1) else bits.varint() + 2
             if index >= _MAX_ENTRIES:
                 raise ValueError("string table index exceeds limit")
-            key = table['keys'].get(index)
+            key = table["keys"].get(index)
             if bits.read(1):
-                prefix = b''
+                prefix = b""
                 if bits.read(1):
                     position, length = bits.read(5), bits.read(5)
                     if position >= len(history) or length > len(history[position]):
@@ -144,29 +144,31 @@ class IdentityTables:
                 history.append(key)
                 if len(history) > 32:
                     history.pop(0)
-                if table['name'] in _TARGETS:
-                    previous = table['keys'].get(index)
-                    key_bytes = self.key_bytes - (len(previous) if previous is not None else 0) + len(key)
+                if table["name"] in _TARGETS:
+                    previous = table["keys"].get(index)
+                    key_bytes = (
+                        self.key_bytes - (len(previous) if previous is not None else 0) + len(key)
+                    )
                     key_count = self.key_count + (previous is None)
                     if key_bytes > _MAX_KEY_BYTES or key_count > _MAX_KEYS:
                         raise ValueError("string table key state exceeds limit")
                     self.key_bytes, self.key_count = key_bytes, key_count
-                    table['keys'][index] = key
+                    table["keys"][index] = key
             if not bits.read(1):
                 continue
             compressed = False
-            if table['fixed']:
-                size = table['size_bits']
+            if table["fixed"]:
+                size = table["size_bits"]
             else:
-                if table['flags'] & 1:
+                if table["flags"] & 1:
                     compressed = bool(bits.read(1))
-                size = (bits.ubitvar() if table['varint'] else bits.read(17)) * 8
+                size = (bits.ubitvar() if table["varint"] else bits.read(17)) * 8
             start = bits.pos
             value = bits.payload(size)
             if size % 8:
                 raise ValueError("unaligned string table value length")
             decoded = _uncompress(value) if compressed else value
-            changed = self._value(table['name'], key, decoded)
+            changed = self._value(table["name"], key, decoded)
             result = _recompress(value, decoded, changed) if compressed else changed
             if result != value:
                 bits.put(start, size, result)
@@ -185,12 +187,17 @@ class IdentityTables:
                 raise ValueError("too many string tables")
             name_span = _one(parts, 1, 2, required=True)
             try:
-                name = data[slice(*name_span)].decode('utf-8')
+                name = data[slice(*name_span)].decode("utf-8")
             except UnicodeDecodeError as exc:
                 raise ValueError("invalid string table name") from exc
-            table = {'name': name, 'fixed': bool(_number(data, parts, 3)),
-                     'size_bits': _number(data, parts, 5), 'flags': _number(data, parts, 6),
-                     'varint': bool(_number(data, parts, 10)), 'keys': {}}
+            table = {
+                "name": name,
+                "fixed": bool(_number(data, parts, 3)),
+                "size_bits": _number(data, parts, 5),
+                "flags": _number(data, parts, 6),
+                "varint": bool(_number(data, parts, 10)),
+                "keys": {},
+            }
             count = _number(data, parts, 2)
             span = _one(parts, 7, 2)
             compressed = bool(_number(data, parts, 9))
@@ -211,7 +218,7 @@ class IdentityTables:
                     raise ValueError("duplicate pending baseline table")
                 self.pending = data, table, count, span, compressed, parts
                 return None
-        if table['name'] not in _TARGETS:
+        if table["name"] not in _TARGETS:
             return data
         return self._edit(data, table, count, span, compressed, parts)
 
@@ -246,7 +253,7 @@ class IdentityTables:
             table_parts = _parts(table_data)
             name_span = _one(table_parts, 1, 2, required=True)
             try:
-                name = table_data[slice(*name_span)].decode('utf-8')
+                name = table_data[slice(*name_span)].decode("utf-8")
             except UnicodeDecodeError as exc:
                 raise ValueError("invalid snapshot table name") from exc
             if name not in _TARGETS:

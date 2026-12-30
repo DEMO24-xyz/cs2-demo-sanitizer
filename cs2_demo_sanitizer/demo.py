@@ -1,4 +1,5 @@
 """Sanitize player voice messages in CS2 SourceTV demos."""
+
 import hashlib
 import os
 import struct
@@ -129,7 +130,7 @@ def rewrite(data, path):
         if changed:
             if len(clean) != len(value):
                 raise ValueError("sanitization changed decoded packet length")
-            parts.extend((data[last:end - len(value)], clean))
+            parts.extend((data[last : end - len(value)], clean))
             last = end
             count += changed
     if not count:
@@ -201,8 +202,10 @@ def transform(stream, emit=None, *, hash_output=True):
             raise ValueError("unexpected command after stop")
         if kind == 1:
             metadata = {n: v for n, _, _, _, v in fields(unpack(raw, compressed))}
-            if (metadata.get(1) != MAGIC or
-                    metadata.get(6, b"").rstrip(b"/").split(b"/")[-1] != b"csgo"):
+            if (
+                metadata.get(1) != MAGIC
+                or metadata.get(6, b"").rstrip(b"/").split(b"/")[-1] != b"csgo"
+            ):
                 raise ValueError("expected a CS2 file header")
         elif kind == 0:
             if raw or offset + len(header) != trailer:
@@ -231,7 +234,7 @@ def transform(stream, emit=None, *, hash_output=True):
                     prefix = BytesIO(header)
                     varint(prefix)
                     varint(prefix)
-                    header = header[:prefix.tell()] + encode(len(raw))
+                    header = header[: prefix.tell()] + encode(len(raw))
         for chunk in (header, raw):
             if digest is not None:
                 digest.update(chunk)
@@ -292,6 +295,7 @@ def scrub_archive(raw, pending=None):
 def scrub_stream(stream, output, *, verify=True):
     """Scrub a Zstandard input into a seekable output and return its summary."""
     from .one_pass import scrub_archive as scrub
+
     return scrub(stream, output, verify=verify)
 
 
@@ -317,6 +321,7 @@ def run(source, destination=None):
             raise ValueError("source URL must use HTTPS")
     if remote:
         from .sources import open_url
+
         opened = open_url(source)
     else:
         source_path = Path(source)
@@ -325,8 +330,9 @@ def run(source, destination=None):
     with opened as stream:
         if destination is None:
             return scrub_archive(stream)
-        with tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".partial",
-                                         delete=False) as pending:
+        with tempfile.NamedTemporaryFile(
+            dir=destination.parent, suffix=".partial", delete=False
+        ) as pending:
             temp = Path(pending.name)
             try:
                 if remote:

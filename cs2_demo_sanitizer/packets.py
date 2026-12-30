@@ -1,4 +1,5 @@
 """Sanitize server voice and player chat messages in place."""
+
 import os
 
 from bitarray import bitarray
@@ -9,6 +10,7 @@ if os.environ.get("DEBUG_PYTHON_ONLY") != "1":
     try:
         from ._packet_native import scrub as _native_scrub
         from . import _packet_native
+
         _native_rewrite = getattr(_packet_native, "rewrite", None)
     except ModuleNotFoundError as exc:
         # The packet extension imports the voice parser through Cython's C API.
@@ -38,7 +40,7 @@ def _sanitize_voice(payload):
     replacement = sanitize_audio(audio)
     if len(replacement) != len(audio):
         raise ValueError("sanitization changed audio length")
-    return payload[:stop - len(audio)] + replacement + payload[stop:]
+    return payload[: stop - len(audio)] + replacement + payload[stop:]
 
 
 _CHAT_TYPES = {117, 118, 119, 305, 306}
@@ -52,8 +54,9 @@ def _sanitize_chat(payload, msg_type):
         # SayText2 uses a format token and parameters for both player chat and
         # game notices. The second parameter is the player's message.
         is_chat = any(n == 2 and w == 0 and value for n, w, _, _, value in fields(payload))
-        is_chat |= any(n == 3 and w == 2 and b"Cstrike_Chat_" in value
-                       for n, w, _, _, value in fields(payload))
+        is_chat |= any(
+            n == 3 and w == 2 and b"Cstrike_Chat_" in value for n, w, _, _, value in fields(payload)
+        )
         if not is_chat:
             return payload
         target = 5 if msg_type == 118 else 4
@@ -75,7 +78,7 @@ def _sanitize_chat(payload, msg_type):
         if any(value):
             if result is None:
                 result = bytearray(payload)
-            result[end - len(value):end] = bytes(len(value))
+            result[end - len(value) : end] = bytes(len(value))
     return bytes(result) if result is not None else payload
 
 
@@ -105,7 +108,9 @@ def _scrub_python(data):
             result &= (1 << n) - 1
         else:
             size = (offset + n + 7) >> 3
-            result = (int.from_bytes(data[start:start + size], "little") >> offset) & ((1 << n) - 1)
+            result = (int.from_bytes(data[start : start + size], "little") >> offset) & (
+                (1 << n) - 1
+            )
         pos += n
         return result
 
@@ -123,7 +128,7 @@ def _scrub_python(data):
         length = 0
         for i in range(5):
             byte = read(8)
-            if i == 4 and (byte & 0xf0):
+            if i == 4 and (byte & 0xF0):
                 raise ValueError("packet message length exceeds uint32")
             length |= (byte & 127) << (7 * i)
             if not byte & 128:
@@ -142,8 +147,11 @@ def _scrub_python(data):
                 bits = bitarray(endian="little")
                 bits.frombytes(data)
             payload = bits[payload_start:end].tobytes()
-            clean = (_sanitize_voice(payload) if msg_type == VOICE_DATA
-                     else _sanitize_chat(payload, msg_type))
+            clean = (
+                _sanitize_voice(payload)
+                if msg_type == VOICE_DATA
+                else _sanitize_chat(payload, msg_type)
+            )
             if clean != payload:
                 replacement = bitarray(endian="little")
                 replacement.frombytes(clean)

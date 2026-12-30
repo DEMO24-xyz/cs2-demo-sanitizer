@@ -29,7 +29,10 @@ class _Reader:
                 raise ValueError("Zstandard dictionaries are not supported")
             if params.window_size > MAX_WINDOW_SIZE:
                 raise ValueError("Zstandard window exceeds limit")
-            if params.content_size not in (zstd.CONTENTSIZE_UNKNOWN, zstd.CONTENTSIZE_ERROR) and params.content_size > self.limit:
+            if (
+                params.content_size not in (zstd.CONTENTSIZE_UNKNOWN, zstd.CONTENTSIZE_ERROR)
+                and params.content_size > self.limit
+            ):
                 raise ValueError("decoded archive exceeds limit")
             self.content_size = params.content_size
             self.decoder = zstd.ZstdDecompressor().decompressobj()

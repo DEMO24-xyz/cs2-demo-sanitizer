@@ -1,7 +1,6 @@
 # cython: language_level=3
 """Native implementation of the raw Snappy transplant pass."""
 
-
 from libc.string cimport memcpy, memcmp
 from libc.stdlib cimport malloc, realloc, free
 from libc.stddef cimport size_t
@@ -15,13 +14,15 @@ def transplant(bytes raw not None, bytes target not None, Py_ssize_t pos, Py_ssi
     return transplant_classified(raw, target, pos, size)[0]
 
 
-def transplant_classified(bytes raw not None, bytes target not None, Py_ssize_t pos, Py_ssize_t size):
+def transplant_classified(
+    bytes raw not None, bytes target not None, Py_ssize_t pos, Py_ssize_t size
+):
     """Return the transplant and whether no copy offsets required repair."""
     cdef Py_ssize_t n = len(raw)
     cdef bytes result
     cdef int status
     if pos < 0 or pos > n or size != len(target):
-        raise ValueError('invalid transplant bounds')
+        raise ValueError("invalid transplant bounds")
     result = PyBytes_FromStringAndSize(NULL, n)
     if n:
         memcpy(PyBytes_AS_STRING(result), PyBytes_AS_STRING(raw), n)
@@ -48,27 +49,27 @@ cdef int _transplant(const unsigned char* raw, unsigned char* dest,
             if length >= 60:
                 width = length - 59
                 if width > n-pos:
-                    raise ValueError('truncated literal length')
+                    raise ValueError("truncated literal length")
                 value = 0
                 for i in range(width):
                     value |= (<unsigned long long>raw[pos+i]) << (8*i)
                 pos += width
                 value += 1
                 if value > <unsigned long long>(n-pos):
-                    raise ValueError('truncated literal')
+                    raise ValueError("truncated literal")
                 length = <Py_ssize_t>value
             else:
                 length += 1
                 if length > n-pos:
-                    raise ValueError('truncated literal')
+                    raise ValueError("truncated literal")
             if length > size-out:
-                raise ValueError('decoded length exceeded')
+                raise ValueError("decoded length exceeded")
             memcpy(dest+pos, target+out, length)
             pos += length
         else:
             width = 1 if kind == 1 else (2 if kind == 2 else 4)
             if width > n-pos:
-                raise ValueError('truncated copy')
+                raise ValueError("truncated copy")
             if kind == 1:
                 length = 4 + ((tag >> 2) & 7)
                 offset = ((tag & 0xe0) << 3) | raw[pos]
@@ -78,13 +79,13 @@ cdef int _transplant(const unsigned char* raw, unsigned char* dest,
                 for i in range(width):
                     value |= (<unsigned long long>raw[pos+i]) << (8*i)
                 if value > <unsigned long long>out:
-                    raise ValueError('invalid copy offset')
+                    raise ValueError("invalid copy offset")
                 offset = <Py_ssize_t>value
             pos += width
             if offset == 0 or offset > out:
-                raise ValueError('invalid copy offset')
+                raise ValueError("invalid copy offset")
             if length > size-out:
-                raise ValueError('decoded length exceeded')
+                raise ValueError("decoded length exceeded")
             if not conflict and memcmp(target+out, target+out-offset, length) != 0:
                 searches += 1
                 match = -1
@@ -109,13 +110,14 @@ cdef int _transplant(const unsigned char* raw, unsigned char* dest,
                             dest[start+1+i] = <unsigned char>(offset >> (8*i))
         out += length
     if out != size:
-        raise ValueError('decoded length mismatch')
+        raise ValueError("decoded length mismatch")
     return 0 if conflict else (2 if repaired else 1)
 
 cdef extern from "snappy-c.h":
     int snappy_uncompress(const char*, size_t, char*, size_t*)
     size_t snappy_max_compressed_length(size_t)
     int snappy_compress(const char*, size_t, char*, size_t*)
+
 
 cdef unsigned char* _grow(unsigned char* p, Py_ssize_t* cap, Py_ssize_t need) except NULL:
     cdef void* q
@@ -129,13 +131,14 @@ cdef unsigned char* _grow(unsigned char* p, Py_ssize_t* cap, Py_ssize_t need) ex
         cap[0] = need
     return p
 
+
 cdef Py_ssize_t _header(const unsigned char* raw, Py_ssize_t n, Py_ssize_t* size) except -1:
     cdef Py_ssize_t pos = 0
     cdef unsigned long long value = 0
     cdef int shift = 0, b
     while True:
         if pos >= n or shift >= 35:
-            raise ValueError('invalid Snappy length')
+            raise ValueError("invalid Snappy length")
         b = raw[pos]
         pos += 1
         value |= (<unsigned long long>(b & 127)) << shift
@@ -143,9 +146,10 @@ cdef Py_ssize_t _header(const unsigned char* raw, Py_ssize_t n, Py_ssize_t* size
             break
         shift += 7
     if value > 128 * 1024 * 1024:
-        raise ValueError('oversized Snappy block')
+        raise ValueError("oversized Snappy block")
     size[0] = <Py_ssize_t>value
     return pos
+
 
 cdef Py_ssize_t _literal_header(unsigned char* dst, Py_ssize_t n) noexcept:
     cdef unsigned long long v = n - 1
@@ -164,10 +168,12 @@ cdef Py_ssize_t _literal_header(unsigned char* dst, Py_ssize_t n) noexcept:
 # block limit. Positions outside this bound retain the normal failure behavior.
 cdef Py_ssize_t _IDENTITY_LIMIT = 256 * 1024
 
+
 cdef inline unsigned int _match_hash(const unsigned char* data) noexcept:
     cdef uint32_t v = (<uint32_t>data[0] | (<uint32_t>data[1] << 8) |
                        (<uint32_t>data[2] << 16) | (<uint32_t>data[3] << 24))
     return (v * <uint32_t>2654435761) >> 16
+
 
 cdef void _identity_encode(const unsigned char* data, Py_ssize_t size,
                            unsigned char* dest, Py_ssize_t target) except *:
@@ -183,7 +189,7 @@ cdef void _identity_encode(const unsigned char* data, Py_ssize_t size,
     cdef int first = 0, count = 0, last, covered
     cdef unsigned long long value
     if size > _IDENTITY_LIMIT:
-        raise ValueError('unsupported exact-size Snappy block')
+        raise ValueError("unsupported exact-size Snappy block")
     try:
         cost = <int*>malloc((size + 1) * sizeof(int))
         step = <int*>malloc((size + 1) * sizeof(int))
@@ -265,7 +271,7 @@ cdef void _identity_encode(const unsigned char* data, Py_ssize_t size,
                 fragments = remain
                 break
         if prefix < 0:
-            raise ValueError('unsupported exact-size Snappy block')
+            raise ValueError("unsupported exact-size Snappy block")
         value = <unsigned long long>size
         pos = 0
         while value >= 128:
@@ -310,7 +316,7 @@ cdef void _identity_encode(const unsigned char* data, Py_ssize_t size,
                 pos += 5
             i += length
         if pos != target:
-            raise ValueError('invalid Snappy fallback size')
+            raise ValueError("invalid Snappy fallback size")
     finally:
         free(cost)
         free(step)
@@ -323,6 +329,7 @@ cdef struct _Patch:
     Py_ssize_t start, end, out, length, offset, cut
     int mode
 
+
 cdef class Snappy:
     def __cinit__(self):
         self.decoded = NULL
@@ -333,15 +340,20 @@ cdef class Snappy:
         free(self.decoded)
         free(self.candidate)
 
-    cdef unsigned char* decode(self, const unsigned char* raw, Py_ssize_t n, Py_ssize_t* size) except NULL:
+    cdef unsigned char* decode(
+        self, const unsigned char* raw, Py_ssize_t n, Py_ssize_t* size
+    ) except NULL:
         cdef size_t actual
         if n < 0 or n > 128 * 1024 * 1024:
-            raise ValueError('oversized Snappy block')
+            raise ValueError("oversized Snappy block")
         _header(raw, n, size)
         self.decoded = _grow(self.decoded, &self.decoded_cap, size[0])
         actual = <size_t>size[0]
-        if snappy_uncompress(<const char*>raw, <size_t>n, <char*>self.decoded, &actual) != 0 or actual != <size_t>size[0]:
-            raise ValueError('invalid Snappy block')
+        if (
+            snappy_uncompress(<const char*>raw, <size_t>n, <char*>self.decoded, &actual) != 0
+            or actual != <size_t>size[0]
+        ):
+            raise ValueError("invalid Snappy block")
         return self.decoded
 
     cdef void _recompress(self, unsigned char* raw, Py_ssize_t n, Py_ssize_t size) except *:
@@ -362,15 +374,17 @@ cdef class Snappy:
         cdef unsigned char tmp[10]
         capacity = snappy_max_compressed_length(<size_t>size)
         if capacity > <size_t>PY_SSIZE_T_MAX:
-            raise ValueError('oversized Snappy block')
+            raise ValueError("oversized Snappy block")
         self.candidate = _grow(self.candidate, &self.candidate_cap, <Py_ssize_t>capacity)
         actual = capacity
-        if snappy_compress(<const char*>self.decoded, <size_t>size, <char*>self.candidate, &actual) != 0:
-            raise ValueError('Snappy compression failed')
+        if snappy_compress(
+            <const char*>self.decoded, <size_t>size, <char*>self.candidate, &actual
+        ) != 0:
+            raise ValueError("Snappy compression failed")
         clen = <Py_ssize_t>actual
         gap = n-clen
         if gap < 0 or gap > 4096:
-            raise ValueError('unsupported exact-size Snappy block')
+            raise ValueError("unsupported exact-size Snappy block")
         if gap == 0:
             memcpy(raw, self.candidate, n)
         else:
@@ -384,7 +398,7 @@ cdef class Snappy:
                 totals[0] = 0
                 pos = _header(self.candidate, clen, &declared)
                 if declared != size:
-                    raise ValueError('invalid Snappy candidate')
+                    raise ValueError("invalid Snappy candidate")
                 out = 0
                 while pos < clen and states[gap] == -1:
                     start = pos
@@ -397,22 +411,22 @@ cdef class Snappy:
                         if length >= 60:
                             width = length-59
                             if width > clen - pos:
-                                raise ValueError('truncated candidate literal length')
+                                raise ValueError("truncated candidate literal length")
                             value = 0
                             for i in range(width):
                                 value |= (<unsigned long long>self.candidate[pos+i]) << (8*i)
                             pos += width
                             if value >= <unsigned long long>(clen - pos):
-                                raise ValueError('truncated candidate literal')
+                                raise ValueError("truncated candidate literal")
                             length = <Py_ssize_t>value
                         length += 1
                         if length > clen - pos or length > size - out:
-                            raise ValueError('invalid candidate literal')
+                            raise ValueError("invalid candidate literal")
                         pos += length
                     else:
                         width = 1 if kind == 1 else (2 if kind == 2 else 4)
                         if width > clen - pos:
-                            raise ValueError('truncated candidate copy')
+                            raise ValueError("truncated candidate copy")
                         if kind == 1:
                             length = 4 + ((tag >> 2) & 7)
                             offset = ((tag & 0xe0) << 3) | self.candidate[pos]
@@ -422,7 +436,7 @@ cdef class Snappy:
                                 offset |= (<Py_ssize_t>self.candidate[pos+i]) << (8*i)
                         pos += width
                         if offset <= 0 or offset > out or length > size - out:
-                            raise ValueError('invalid candidate copy')
+                            raise ValueError("invalid candidate copy")
                     opt_count = 0
                     if kind == 0:
                         cuts[0]=1
@@ -440,7 +454,13 @@ cdef class Snappy:
                             cut = cuts[i]
                             if cut <= 0 or cut >= length:
                                 continue
-                            delta = _literal_header(tmp, cut)+cut+_literal_header(tmp, length-cut)+(length-cut)-(pos-start)
+                            delta = (
+                                _literal_header(tmp, cut)
+                                + cut
+                                + _literal_header(tmp, length - cut)
+                                + (length - cut)
+                                - (pos - start)
+                            )
                             if delta <= 0 or delta > gap:
                                 continue
                             duplicate = False
@@ -482,7 +502,7 @@ cdef class Snappy:
                         for q in range(<int>opt_count):
                             count += 1
                             if count > 8192*32:
-                                raise ValueError('unsupported exact-size Snappy block')
+                                raise ValueError("unsupported exact-size Snappy block")
                             new = total + opts_delta[q]
                             if new <= gap and states[new] == -1:
                                 nodes[node_count].prev=states[total]
@@ -503,7 +523,7 @@ cdef class Snappy:
                             break
                     out += length
                 if states[gap] == -1:
-                    raise ValueError('unsupported exact-size Snappy block')
+                    raise ValueError("unsupported exact-size Snappy block")
                 # Walk backwards, writing from the end so the patch chain needs no reversal buffer.
                 idx = states[gap]
                 pos = clen
@@ -514,20 +534,20 @@ cdef class Snappy:
                     cut = nodes[idx].cut
                     mode = nodes[idx].mode
                     if start < 0 or nodes[idx].end < start or nodes[idx].end > pos or pos > clen:
-                        raise ValueError('invalid Snappy patch')
+                        raise ValueError("invalid Snappy patch")
                     if nodes[idx].out < 0 or length < 0 or nodes[idx].out > size - length:
-                        raise ValueError('invalid Snappy patch')
+                        raise ValueError("invalid Snappy patch")
                     width = pos - nodes[idx].end
                     if width > out:
-                        raise ValueError('invalid Snappy patch size')
+                        raise ValueError("invalid Snappy patch size")
                     out -= width
                     memcpy(raw+out, self.candidate+nodes[idx].end, width)
                     if mode == 0:
                         if cut <= 0 or cut >= length:
-                            raise ValueError('invalid Snappy patch')
+                            raise ValueError("invalid Snappy patch")
                         width = _literal_header(tmp, length-cut)
                         if length + width + _literal_header(tmp, cut) > out:
-                            raise ValueError('invalid Snappy patch size')
+                            raise ValueError("invalid Snappy patch size")
                         width = _literal_header(tmp, length-cut)
                         out -= length-cut
                         memcpy(raw+out, self.decoded+nodes[idx].out+cut, length-cut)
@@ -541,17 +561,17 @@ cdef class Snappy:
                     elif mode == 1:
                         width = _literal_header(tmp, length)
                         if length + width > out:
-                            raise ValueError('invalid Snappy patch size')
+                            raise ValueError("invalid Snappy patch size")
                         out -= length
                         memcpy(raw+out, self.decoded+nodes[idx].out, length)
                         out -= width
                         memcpy(raw+out, tmp, width)
                     else:
                         if mode != 2 and mode != 3:
-                            raise ValueError('invalid Snappy patch')
+                            raise ValueError("invalid Snappy patch")
                         width = 2 if mode == 2 else 4
                         if width + 1 > out:
-                            raise ValueError('invalid Snappy patch size')
+                            raise ValueError("invalid Snappy patch size")
                         out -= width+1
                         raw[out] = <unsigned char>(((length-1)<<2) | mode)
                         for i in range(width):
@@ -559,26 +579,33 @@ cdef class Snappy:
                     pos = start
                     idx = nodes[idx].prev
                 if out != pos:
-                    raise ValueError('unsupported exact-size Snappy block')
+                    raise ValueError("unsupported exact-size Snappy block")
                 memcpy(raw, self.candidate, pos)
             finally:
                 free(nodes)
 
-    cdef int rewrite(self, unsigned char* raw, Py_ssize_t n, Py_ssize_t size, bint verify_all, bint identity=False) except -1:
+    cdef int rewrite(
+        self,
+        unsigned char* raw,
+        Py_ssize_t n,
+        Py_ssize_t size,
+        bint verify_all,
+        bint identity=False
+    ) except -1:
         cdef Py_ssize_t pos, declared
         cdef size_t actual
         cdef int status
         if n < 0 or n > 128 * 1024 * 1024 or size < 0 or size > self.decoded_cap:
-            raise ValueError('invalid Snappy bounds')
+            raise ValueError("invalid Snappy bounds")
         pos = _header(raw, n, &declared)
         if declared != size:
-            raise ValueError('replacement length mismatch')
+            raise ValueError("replacement length mismatch")
         status = _transplant(raw, raw, self.decoded, pos, n, size)
         if status == 0:
             try:
                 self._recompress(raw, n, size)
             except ValueError as exc:
-                if not identity or str(exc) != 'unsupported exact-size Snappy block':
+                if not identity or str(exc) != "unsupported exact-size Snappy block":
                     raise
                 self.candidate = _grow(self.candidate, &self.candidate_cap, n)
                 _identity_encode(self.decoded, size, self.candidate, n)
@@ -588,8 +615,12 @@ cdef class Snappy:
             return 0
         self.candidate = _grow(self.candidate, &self.candidate_cap, size)
         actual = <size_t>size
-        if snappy_uncompress(<const char*>raw, <size_t>n, <char*>self.candidate, &actual) != 0 or actual != <size_t>size or memcmp(self.candidate, self.decoded, size) != 0:
-            raise ValueError('Snappy verification failed')
+        if (
+            snappy_uncompress(<const char*>raw, <size_t>n, <char*>self.candidate, &actual) != 0
+            or actual != <size_t>size
+            or memcmp(self.candidate, self.decoded, size) != 0
+        ):
+            raise ValueError("Snappy verification failed")
 
         return 0
 

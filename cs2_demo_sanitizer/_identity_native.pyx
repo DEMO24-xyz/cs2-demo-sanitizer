@@ -1,4 +1,5 @@
 """LSB-first reader shared by the entity field-path and scalar decoders."""
+
 from libc.stdint cimport uint64_t, int64_t
 from libc.stdlib cimport realloc, free
 from cpython.bytes cimport PyBytes_AS_STRING
@@ -38,6 +39,7 @@ cdef struct NativePath:
     int64_t parts[7]
     int length
 
+
 cdef class PathBuffer:
     cdef NativePath* items
     cdef Py_ssize_t count, capacity
@@ -50,7 +52,9 @@ cdef class PathBuffer:
     def __dealloc__(self):
         free(self.items)
 
-    cdef inline int append(self, int64_t* parts, int length, int op=0, Py_ssize_t width=0) except -1:
+    cdef inline int append(
+        self, int64_t* parts, int length, int op=0, Py_ssize_t width=0
+    ) except -1:
         cdef NativePath* grown
         cdef Py_ssize_t capacity
         cdef int i
@@ -73,6 +77,7 @@ cdef class PathBuffer:
         self.count += 1
         return 0
 
+
 cdef tuple _path_tuple(NativePath* path):
     cdef int i
     if path.length == 1:
@@ -93,6 +98,7 @@ cdef enum:
     CACHE_VARINT = 3
     CACHE_SCALAR = 4
 
+
 cdef class NativePathCache:
     # Direct-mapped and bounded per owner. A collision only causes a miss.
     cdef NativePath entries[PATH_CACHE_SIZE]
@@ -112,7 +118,9 @@ cdef class NativePathCache:
             h = (h ^ <uint64_t>path.parts[i]) * <uint64_t>1099511628211
         return <unsigned int>h & (PATH_CACHE_SIZE - 1)
 
-    cdef inline bint matches(self, object root, Py_ssize_t root_id, NativePath* path, unsigned int slot) noexcept:
+    cdef inline bint matches(
+        self, object root, Py_ssize_t root_id, NativePath* path, unsigned int slot
+    ) noexcept:
         cdef int i
         if self.ops[slot] == CACHE_EMPTY or self.root_ids[slot] != root_id:
             return False
@@ -133,6 +141,7 @@ cdef class NativePathCache:
         self.roots[slot] = root if root_id < 0 else None
         self.decoders[slot] = decoder if op == CACHE_OBJECT or op == CACHE_SCALAR else None
         self.ops[slot] = op
+
 
 cdef class EntityBits:
     cdef bytes data
@@ -532,8 +541,12 @@ cdef inline NativePathCache _get_cache(owner):
     return fast
 
 
-cpdef void entity_values(owner, EntityBits reader, root, state, attribute, attribute_value, Py_ssize_t root_id=-1) except *:
-    _entity_values(owner, reader, root, state, attribute, attribute_value, root_id, _get_cache(owner))
+cpdef void entity_values(
+    owner, EntityBits reader, root, state, attribute, attribute_value, Py_ssize_t root_id=-1
+) except *:
+    _entity_values(
+        owner, reader, root, state, attribute, attribute_value, root_id, _get_cache(owner)
+    )
 
 
 cdef int _entity_values(owner, EntityBits reader, root, state, attribute, attribute_value,
@@ -595,7 +608,11 @@ cdef int _entity_values(owner, EntityBits reader, root, state, attribute, attrib
             if cache.get(path) is decoder:
                 op = CACHE_OBJECT
                 width = 0
-                if decoder is not attribute and decoder is not attribute_value and isinstance(decoder, ValueDecoder):
+                if (
+                    decoder is not attribute
+                    and decoder is not attribute_value
+                    and isinstance(decoder, ValueDecoder)
+                ):
                     if (<ValueDecoder>decoder).kind == FIXED:
                         op = CACHE_FIXED
                         width = (<ValueDecoder>decoder).bits
@@ -622,7 +639,7 @@ cdef int _entity_values(owner, EntityBits reader, root, state, attribute, attrib
                 start = reader.pos
                 alias = owner.ids.owner(reader._read(32))
                 if alias is not None:
-                    reader.replace(start, alias.to_bytes(4, 'little'))
+                    reader.replace(start, alias.to_bytes(4, "little"))
             else:
                 decoder(reader)
         elif isinstance(decoder, ValueDecoder):
@@ -645,7 +662,9 @@ cdef class ActiveEntities:
             self.handles[i] = -1
 
 
-def entity_updates(owner, EntityBits reader, Py_ssize_t count, bint vis, attribute, attribute_value):
+def entity_updates(
+    owner, EntityBits reader, Py_ssize_t count, bint vis, attribute, attribute_value
+):
     cdef Py_ssize_t index = -1, i
     cdef Py_ssize_t handle
     cdef uint64_t op, class_id, delta

@@ -3,7 +3,15 @@
 Serializer models follow demoinfocs-golang (see identity_paths for license).
 Delta packets retain class, polymorphic pointer and item attribute state.
 """
-from ._identity_native import EntityBits, PolyDecoder, ValueDecoder, ValueKind, entity_values, entity_updates
+
+from ._identity_native import (
+    EntityBits,
+    PolyDecoder,
+    ValueDecoder,
+    ValueKind,
+    entity_values,
+    entity_updates,
+)
 from ._identity_proto_native import entity_packet_header
 from .identity_values import make_decoder
 from .identity import _encode, fields, varint
@@ -25,7 +33,7 @@ def _number(data, wire, start, end):
     if wire != 0:
         raise ValueError("invalid entity metadata integer")
     value, pos = varint(data, start)
-    if pos != end or value > 0x7fffffff:
+    if pos != end or value > 0x7FFFFFFF:
         raise ValueError("invalid entity metadata integer")
     return value
 
@@ -47,7 +55,7 @@ def _indices(data):
     pos = 0
     while pos < len(data):
         value, next_pos = varint(data, pos)
-        if next_pos <= pos or next_pos > len(data) or value > 0x7fffffff:
+        if next_pos <= pos or next_pos > len(data) or value > 0x7FFFFFFF:
             raise ValueError("invalid serializer field index")
         yield value
         pos = next_pos
@@ -198,40 +206,44 @@ class IdentityEntities:
 
     def _field(self, refs, encoded):
         name, typename = refs[2], refs[1]
-        base = typename.split('<')[0].split('[')[0].rstrip(' *')
+        base = typename.split("<")[0].split("[")[0].rstrip(" *")
         nested = refs.get(7)
         poly = refs.get(11)
         if nested:
-            pointer = poly or '*' in typename or base.startswith('CBodyComponent') or base in (
-                'CLightComponent', 'CRenderComponent', 'CPhysicsComponent')
-            return ('pointer' if pointer else 'table', (nested, refs.get(8, 0)), poly)
-        vector = base in ('CUtlVector', 'CNetworkUtlVectorBase')
+            pointer = (
+                poly
+                or "*" in typename
+                or base.startswith("CBodyComponent")
+                or base in ("CLightComponent", "CRenderComponent", "CPhysicsComponent")
+            )
+            return ("pointer" if pointer else "table", (nested, refs.get(8, 0)), poly)
+        vector = base in ("CUtlVector", "CNetworkUtlVectorBase")
         if vector:
-            base = typename.split('<', 1)[1].split('>')[0].strip().split('<')[0]
-        if name in ('m_steamID', 'm_xuid', 'm_DamagerXuid', 'm_RecipientXuid'):
+            base = typename.split("<", 1)[1].split(">")[0].strip().split("<")[0]
+        if name in ("m_steamID", "m_xuid", "m_DamagerXuid", "m_RecipientXuid"):
             if base != "uint64" or refs.get(10) not in (None, "fixed64"):
                 raise ValueError("unsupported player ID encoding")
-            decoder = self._fixed_id if refs.get(10) == 'fixed64' else self._steam_id
-        elif name in ('m_iAccountID', 'm_unAccountID', 'm_OriginalOwnerXuidLow'):
+            decoder = self._fixed_id if refs.get(10) == "fixed64" else self._steam_id
+        elif name in ("m_iAccountID", "m_unAccountID", "m_OriginalOwnerXuidLow"):
             if base != "uint32" or refs.get(10):
                 raise ValueError("unsupported item owner encoding")
             decoder = self._owner
-        elif name == 'm_iAttributeDefinitionIndex':
+        elif name == "m_iAttributeDefinitionIndex":
             decoder = _attribute
-        elif name in ('m_iRawValue32', 'm_flInitialValue'):
+        elif name in ("m_iRawValue32", "m_flInitialValue"):
             decoder = _attribute_value
-        elif name == 'm_nAccountIDs':
+        elif name == "m_nAccountIDs":
             decoder = self._signed_account
         else:
             decoder = make_decoder(refs, encoded, base)
-        return ('vector' if vector else 'scalar', decoder, None)
+        return ("vector" if vector else "scalar", decoder, None)
 
     def _fixed_id(self, reader):
         start = reader.pos
         value = reader.read(64)
         alias = self.ids.steam(value)
         if value != alias:
-            reader.replace(start, alias.to_bytes(8, 'little'))
+            reader.replace(start, alias.to_bytes(8, "little"))
 
     def _steam_id(self, reader):
         start = reader.pos
@@ -251,7 +263,7 @@ class IdentityEntities:
         start = reader.pos
         value = reader.signed()
         if value:
-            alias = self.ids.account(value & 0xffffffff)
+            alias = self.ids.account(value & 0xFFFFFFFF)
             if alias >= 1 << 31:
                 alias -= 1 << 32
             reader.replace(start, _encode((alias << 1) ^ (alias >> 31)))
@@ -269,7 +281,7 @@ class IdentityEntities:
             index = serializers[name][path[pos]]
             model, target, alternatives = descriptors[index]
             pos += 1
-            if model == 'pointer':
+            if model == "pointer":
                 if alternatives:
                     cacheable = False
                     if pos == path_len:
@@ -280,11 +292,15 @@ class IdentityEntities:
                     break
                 else:
                     name = target
-            elif model == 'table' and path_len > pos + 1:
+            elif model == "table" and path_len > pos + 1:
                 pos += 1
                 name = target
             else:
-                decoder = _length if model == 'table' or (model == 'vector' and pos == path_len) else target
+                decoder = (
+                    _length
+                    if model == "table" or (model == "vector" and pos == path_len)
+                    else target
+                )
                 break
         if cacheable and self._cache_size < 65536:
             cache[path] = decoder
@@ -292,7 +308,9 @@ class IdentityEntities:
         return decoder
 
     def _values(self, reader, root, state):
-        entity_values(self, reader, root, state, _attribute, _attribute_value, self._root_handle(root))
+        entity_values(
+            self, reader, root, state, _attribute, _attribute_value, self._root_handle(root)
+        )
 
     def _packet(self, data):
         count, vis, a, b = entity_packet_header(data)
@@ -353,11 +371,11 @@ class IdentityEntities:
     def baseline(self, key: str, data: bytes) -> bytes:
         if not data:
             return data
-        class_id = int(key.split(':', 1)[0])
+        class_id = int(key.split(":", 1)[0])
         reader = EntityBits(data)
         state = {}
         self._values(reader, self.classes[class_id], state)
-        if ':' not in key:
+        if ":" not in key:
             self.defaults[class_id] = state
         return reader.result()
 

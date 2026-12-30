@@ -1,4 +1,5 @@
 """Checked, allocation-light parser for the supported voice protobufs."""
+
 from libc.stdint cimport uint64_t
 from libc.string cimport memcpy, memset
 
@@ -159,6 +160,10 @@ cdef int voice_edit(unsigned char* data, Py_ssize_t length,
         mask = (1 << shift) - 1
         for i in range(packet_size):
             byte = silent[i]
-            data[packet_start + i] = <unsigned char>((data[packet_start + i] & mask) | (byte << shift))
-            data[packet_start + i + 1] = <unsigned char>((data[packet_start + i + 1] & ~mask) | (byte >> (8 - shift)))
+            data[packet_start + i] = <unsigned char>(
+                (data[packet_start + i] & mask) | (byte << shift)
+            )
+            data[packet_start + i + 1] = <unsigned char>(
+                (data[packet_start + i + 1] & ~mask) | (byte >> (8 - shift))
+            )
     return 1

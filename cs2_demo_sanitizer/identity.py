@@ -2,13 +2,14 @@
 
 String tables and entities share this mapping through IdentityStream.
 """
+
 import re
 import secrets
 
 from ._identity_proto_native import encode as _encode, fields, varint, rewrite
 
 _STEAM_BASE = 0x0110000100000000
-_ACCOUNT_MAX = 0xffffffff
+_ACCOUNT_MAX = 0xFFFFFFFF
 _MAX_IDENTITIES = 4096
 _MAX_DESCRIPTORS = 4096
 
@@ -88,8 +89,12 @@ class IdentityMap:
         start = secrets.randbelow(count)
         for offset in range(min(count, _MAX_IDENTITIES * 3 + 1)):
             candidate = lo + 2 * ((start + offset) % count)
-            if (candidate != value and candidate not in self._forward
-                    and candidate not in self._reverse and candidate not in self._other_owners):
+            if (
+                candidate != value
+                and candidate not in self._forward
+                and candidate not in self._reverse
+                and candidate not in self._other_owners
+            ):
                 self._forward[value] = candidate
                 self._reverse[candidate] = value
                 return candidate
@@ -103,22 +108,31 @@ class IdentityMap:
         return _STEAM_BASE | self.account(value & _ACCOUNT_MAX)
 
     def _text(self, value):
-        match = re.fullmatch(rb'STEAM_([01]):([01]):([0-9]+)', value)
+        match = re.fullmatch(rb"STEAM_([01]):([01]):([0-9]+)", value)
         if match:
             half = int(match.group(3))
             account = half * 2 + int(match.group(2))
             replacement = self.account(account)
-            result = b'STEAM_' + match.group(1) + b':' + str(replacement & 1).encode() + b':' + str(replacement // 2).encode().zfill(len(match.group(3)))
+            result = (
+                b"STEAM_"
+                + match.group(1)
+                + b":"
+                + str(replacement & 1).encode()
+                + b":"
+                + str(replacement // 2).encode().zfill(len(match.group(3)))
+            )
         else:
-            match = re.fullmatch(rb'\[U:1:([0-9]+)\]', value)
+            match = re.fullmatch(rb"\[U:1:([0-9]+)\]", value)
             if match:
                 digits = match.group(1)
-                result = b'[U:1:' + str(self.account(int(digits))).encode().zfill(len(digits)) + b']'
-            elif re.fullmatch(rb'[0-9]+', value):
+                result = (
+                    b"[U:1:" + str(self.account(int(digits))).encode().zfill(len(digits)) + b"]"
+                )
+            elif re.fullmatch(rb"[0-9]+", value):
                 number = int(value)
                 alias = self.steam(number) if number > _ACCOUNT_MAX else self.account(number)
                 result = str(alias).encode().zfill(len(value))
-            elif value in (b'', b'BOT', b'HLTV', b'STEAM_ID_PENDING', b'UNKNOWN'):
+            elif value in (b"", b"BOT", b"HLTV", b"STEAM_ID_PENDING", b"UNKNOWN"):
                 return value
             else:
                 raise ValueError("unsupported player network ID string")
@@ -136,19 +150,29 @@ class IdentityMap:
                 raise ValueError("invalid item owner account ID")
             alias = self.owner(account)
             return _encode(alias) if alias is not None else value
+
         return self._rewrite(data, {1: (0, known_account)})
 
     def _reservation(self, data):
-        team = lambda x: self._rewrite(x, {5: (2, lambda y: self._rewrite(y, {1: (0, 'account')}))})
-        return self._rewrite(data, {1: ((0, 2), 'accounts'),
-                                    5: (2, lambda x: self._rewrite(x, {1: (0, 'account')})),
-                                    12: (2, team), 13: ((0, 2), 'accounts')})
+        team = lambda x: self._rewrite(x, {5: (2, lambda y: self._rewrite(y, {1: (0, "account")}))})
+        return self._rewrite(
+            data,
+            {
+                1: ((0, 2), "accounts"),
+                5: (2, lambda x: self._rewrite(x, {1: (0, "account")})),
+                12: (2, team),
+                13: ((0, 2), "accounts"),
+            },
+        )
 
     def _deep_stats(self, data):
         def player(value):
-            return self._rewrite(value, {1: (0, 'account'), 34: ((0, 2), 'accounts')})
-        match = lambda x: self._rewrite(x, {1: (2, player), 2: (2, lambda y: self._rewrite(y, {1: (0, 'account')}))})
-        return self._rewrite(data, {1: (0, 'account'), 3: (2, match)})
+            return self._rewrite(value, {1: (0, "account"), 34: ((0, 2), "accounts")})
+
+        match = lambda x: self._rewrite(
+            x, {1: (2, player), 2: (2, lambda y: self._rewrite(y, {1: (0, "account")}))}
+        )
+        return self._rewrite(data, {1: (0, "account"), 3: (2, match)})
 
     def _wrapped(self, data):
         kind = _number(_one(data, 1, 0, True))
@@ -205,7 +229,7 @@ class IdentityMap:
             raise ValueError("event keys do not match descriptor")
         result = None
         for (start, end), (key_name, key_type) in zip(spans, keys):
-            if key_name.lower() not in (b'xuid', b'steamid', b'networkid'):
+            if key_name.lower() not in (b"xuid", b"steamid", b"networkid"):
                 continue
             if key_type not in (1, 7):
                 raise ValueError("unsupported identity event key type")
@@ -226,7 +250,7 @@ class IdentityMap:
                     raise ValueError("event ID width changed")
                 if result is None:
                     result = bytearray(data)
-                result[start+a:start+b] = alias
+                result[start + a : start + b] = alias
             if not found:
                 raise ValueError("missing event identity")
         return data if result is None else bytes(result)
@@ -241,36 +265,40 @@ class IdentityMap:
         if kind == 207:
             return self._event(data)
         if kind == 47:
-            return self._rewrite(data, {4: (1, 'fixed')})
+            return self._rewrite(data, {4: (1, "fixed")})
         if kind == 60:
-            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {2: (1, 'fixed')}))})
+            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {2: (1, "fixed")}))})
         if kind == 350:
             return self._rewrite(data, {2: (2, self._reservation)})
         if kind == 352:
-            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {1: (0, 'account')}))})
+            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {1: (0, "account")}))})
         if kind in (361, 363):
             return self._rewrite(data, {1: (2, self._item)})
         if kind == 365:
-            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {2: (0, 'account')}))})
+            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {2: (0, "account")}))})
         if kind == 367:
-            entries = lambda x: self._rewrite(x, {3: (2, lambda y: self._rewrite(y, {1: (0, 'account')}))})
+            entries = lambda x: self._rewrite(
+                x, {3: (2, lambda y: self._rewrite(y, {1: (0, "account")}))}
+            )
             return self._rewrite(data, {1: (2, entries)})
         if kind == 368:
-            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {2: (0, 'account')}))})
+            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {2: (0, "account")}))})
         if kind == 373:
-            inner = lambda x: self._rewrite(x, {1: (0, 'steam')})
-            return self._rewrite(data, {1: (0, 'steam'), 3: (2, inner), 5: (2, inner)})
+            inner = lambda x: self._rewrite(x, {1: (0, "steam")})
+            return self._rewrite(data, {1: (0, "steam"), 3: (2, inner), 5: (2, inner)})
         if kind == 375:
-            return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {2: (0, 'steam'), 6: (2, self._item)}))})
+            return self._rewrite(
+                data, {1: (2, lambda x: self._rewrite(x, {2: (0, "steam"), 6: (2, self._item)}))}
+            )
         if kind == 376:
-            return self._rewrite(data, {1: (0, 'steam')})
+            return self._rewrite(data, {1: (0, "steam")})
         if kind == 381:
             return self._rewrite(data, {1: (2, self._deep_stats)})
         if kind == 388:
             return self._rewrite(data, {1: (2, lambda x: self._rewrite(x, {1: (2, self._item)}))})
         if kind == 379:
-            victim = lambda x: self._rewrite(x, {3: (0, 'steam')})
-            damage = lambda x: self._rewrite(x, {2: (0, 'steam')})
+            victim = lambda x: self._rewrite(x, {3: (0, "steam")})
+            damage = lambda x: self._rewrite(x, {2: (0, "steam")})
             event = lambda x: self._rewrite(x, {5: (2, victim), 7: (2, damage)})
             return self._rewrite(data, {2: (2, event)})
         return data

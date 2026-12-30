@@ -1,6 +1,8 @@
 """Typed protobuf traversal shared by identity rewriting and packet walkers."""
+
 from libc.stdint cimport uint64_t, uint8_t
 from cpython.bytes cimport PyBytes_AS_STRING, PyBytes_GET_SIZE, PyBytes_FromStringAndSize
+
 
 cdef bint identity_handles(unsigned int kind) noexcept:
     return kind in (7, 40, 41, 42, 44, 45, 51, 55, 60, 70, 72, 78,
@@ -10,6 +12,7 @@ cdef bint identity_handles(unsigned int kind) noexcept:
 
 def handles(unsigned int kind):
     return bool(identity_handles(kind))
+
 
 cdef uint64_t read_varint(const uint8_t *buf, Py_ssize_t size,
                           Py_ssize_t *pos) except? -1:
@@ -48,6 +51,7 @@ def varint(data, pos):
         raise ValueError("invalid protobuf varint")
     value = read_varint(<const uint8_t *>PyBytes_AS_STRING(raw), len(raw), &offset)
     return value, offset
+
 
 cdef class FieldIterator:
     cdef bytes data
@@ -178,20 +182,24 @@ def rewrite(ids, data, dict rules):
         end = cursor.pos
         if callable(action):
             replacement = action(cursor.data[start:end])
-        elif action == 'accounts' and wire == 2:
+        elif action == "accounts" and wire == 2:
             replacement = accounts(ids, cursor.data[start:end])
-        elif action == 'fixed':
-            replacement = ids.steam(int.from_bytes(cursor.data[start:end], 'little')).to_bytes(8, 'little')
+        elif action == "fixed":
+            replacement = ids.steam(
+                int.from_bytes(cursor.data[start:end], "little")
+            ).to_bytes(8, "little")
         elif wire == 0:
             pos = start
             value = read_varint(buf, end, &pos)
-            if action == 'steam':
+            if action == "steam":
                 replacement = encode(ids.steam(value))
-            elif action == 'account' and value > 0xffffffff:
+            elif action == "account" and value > 0xffffffff:
                 if value >> 32 != 0xffffffff or not (value & 0x80000000):
                     raise ValueError("invalid signed account ID")
-                replacement = encode((<uint64_t>0xffffffff << 32) | <uint64_t>ids.account(value & 0xffffffff))
-            elif action == 'account' or action == 'accounts':
+                replacement = encode(
+                    (<uint64_t>0xffffffff << 32) | <uint64_t>ids.account(value & 0xffffffff)
+                )
+            elif action == "account" or action == "accounts":
                 replacement = encode(ids.account(value))
             else:
                 raise ValueError("invalid identity field rule")

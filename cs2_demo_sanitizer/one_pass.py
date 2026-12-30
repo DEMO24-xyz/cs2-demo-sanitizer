@@ -46,8 +46,9 @@ def scrub_archive(raw, pending, *, verify=True):
     compressor = zstd.ZstdCompressor(write_checksum=False, write_content_size=False)
     with compressor.stream_writer(body, closefd=False) as encoder:
         with archive_codec.reader(raw) as stream:
-            summary, preamble, digest, size = demo.transform(stream, encoder.write,
-                                                              hash_output=verify)
+            summary, preamble, digest, size = demo.transform(
+                stream, encoder.write, hash_output=verify
+            )
     if body.window is None or size > archive_codec.MAX_OUTPUT_SIZE:
         raise ValueError("invalid encoded archive size or header")
     end = pending.tell()
@@ -65,7 +66,7 @@ def scrub_archive(raw, pending, *, verify=True):
     with archive_codec.reader(pending) as stream:
         while chunk := stream.read(128 * 1024):
             hasher.update(chunk)
-    checksum = hasher.intdigest() & 0xffffffff
+    checksum = hasher.intdigest() & 0xFFFFFFFF
     pending.seek(4)
     pending.write(b"\xc4")
     pending.seek(end)

@@ -1,4 +1,5 @@
 """Bounded native Zstandard streaming for browser archives."""
+
 from libc.stdlib cimport malloc, free
 from libc.string cimport memcpy
 from libc.stddef cimport size_t
@@ -52,6 +53,7 @@ cdef size_t CHUNK = 65536
 cdef size_t OUTPUT_CHUNK = 262144
 cdef unsigned long long UNKNOWN = <unsigned long long>-1
 
+
 cdef class Archive:
     def __cinit__(self):
         self.decoder = NULL
@@ -68,7 +70,7 @@ cdef class Archive:
         self.read1 = getattr(source, "read1", None)
         self.sink = sink
         self.write_buffer = getattr(sink, "write_buffer", None)
-        self.input_data = b''
+        self.input_data = b""
         self.decoded = <unsigned char*>malloc(CHUNK)
         self.output_owner = bytearray(OUTPUT_CHUNK)
         self.output_view = memoryview(self.output_owner).toreadonly()
@@ -80,37 +82,48 @@ cdef class Archive:
         while len(self.input_data) < 18:
             part = source.read(18 - len(self.input_data))
             if not isinstance(part, bytes):
-                raise TypeError('source.read must return bytes')
+                raise TypeError("source.read must return bytes")
             if len(part) > 18 - len(self.input_data):
-                raise ValueError('source returned too much data')
+                raise ValueError("source returned too much data")
             if not part:
                 break
             self.input_data += part
             self.source_total += len(part)
-        status = ZSTD_getFrameHeader(&header, PyBytes_AS_STRING(self.input_data), len(self.input_data))
+        status = ZSTD_getFrameHeader(
+            &header, PyBytes_AS_STRING(self.input_data), len(self.input_data)
+        )
         if ZSTD_isError(status) or status != 0 or header.frameType != 0:
-            raise ValueError('invalid Zstandard frame')
+            raise ValueError("invalid Zstandard frame")
         if header.dictID:
-            raise ValueError('Zstandard dictionaries are not supported')
+            raise ValueError("Zstandard dictionaries are not supported")
         if header.windowSize > 64 * 1024 * 1024:
-            raise ValueError('Zstandard window exceeds limit')
+            raise ValueError("Zstandard window exceeds limit")
         self.content_size = header.frameContentSize
         self.known_size = header.frameContentSize != UNKNOWN
         if self.known_size and self.content_size > LIMIT:
-            raise ValueError('decoded archive exceeds limit')
+            raise ValueError("decoded archive exceeds limit")
         if self.raw_output:
             return
         self.encoder = <void*>ZSTD_createCCtx()
         if self.encoder == NULL:
             raise MemoryError()
-        if ZSTD_isError(ZSTD_CCtx_setParameter(<ZSTD_CCtx*>self.encoder, ZSTD_c_compressionLevel, 3)):
-            raise ValueError('could not initialize Zstandard encoder')
-        if ZSTD_isError(ZSTD_CCtx_setParameter(<ZSTD_CCtx*>self.encoder, ZSTD_c_strategy, ZSTD_fast)):
-            raise ValueError('could not initialize Zstandard encoder')
+        if ZSTD_isError(
+            ZSTD_CCtx_setParameter(<ZSTD_CCtx*>self.encoder, ZSTD_c_compressionLevel, 3)
+        ):
+            raise ValueError("could not initialize Zstandard encoder")
+        if ZSTD_isError(
+            ZSTD_CCtx_setParameter(<ZSTD_CCtx*>self.encoder, ZSTD_c_strategy, ZSTD_fast)
+        ):
+            raise ValueError("could not initialize Zstandard encoder")
         if ZSTD_isError(ZSTD_CCtx_setParameter(<ZSTD_CCtx*>self.encoder, ZSTD_c_checksumFlag, 1)):
-            raise ValueError('could not initialize Zstandard encoder')
-        if self.known_size and ZSTD_isError(ZSTD_CCtx_setPledgedSrcSize(<ZSTD_CCtx*>self.encoder, self.content_size)):
-            raise ValueError('could not initialize Zstandard encoder')
+            raise ValueError("could not initialize Zstandard encoder")
+        if (
+            self.known_size
+            and ZSTD_isError(
+                ZSTD_CCtx_setPledgedSrcSize(<ZSTD_CCtx*>self.encoder, self.content_size)
+            )
+        ):
+            raise ValueError("could not initialize Zstandard encoder")
 
     def __dealloc__(self):
         if self.decoder != NULL:
@@ -127,12 +140,12 @@ cdef class Archive:
             request = <Py_ssize_t>available
         part = self.read1(request) if self.read1 is not None else self.source.read(request)
         if not isinstance(part, bytes):
-            raise TypeError('source.read must return bytes')
+            raise TypeError("source.read must return bytes")
         if len(part) > request:
-            raise ValueError('source returned too much data')
+            raise ValueError("source returned too much data")
         self.source_total += len(part)
         if self.source_total > LIMIT:
-            raise ValueError('source exceeds limit')
+            raise ValueError("source exceeds limit")
         self.input_data = part
         self.input_pos = 0
 
@@ -141,10 +154,13 @@ cdef class Archive:
         cdef ZSTD_outBuffer out
         cdef size_t status
         while True:
-            if self.input_pos == <size_t>PyBytes_GET_SIZE(self.input_data) and not self.drain_decoder:
+            if (
+                self.input_pos == <size_t>PyBytes_GET_SIZE(self.input_data)
+                and not self.drain_decoder
+            ):
                 self._refill()
                 if not self.input_data:
-                    raise ValueError('truncated Zstandard frame')
+                    raise ValueError("truncated Zstandard frame")
             inp.src = PyBytes_AS_STRING(self.input_data)
             inp.size = PyBytes_GET_SIZE(self.input_data)
             inp.pos = self.input_pos
@@ -153,7 +169,7 @@ cdef class Archive:
             out.pos = 0
             status = ZSTD_decompressStream(<ZSTD_DCtx*>self.decoder, &out, &inp)
             if ZSTD_isError(status):
-                raise ValueError('invalid Zstandard frame')
+                raise ValueError("invalid Zstandard frame")
             if self.drain_decoder and inp.pos == self.input_pos and out.pos == 0 and status != 0:
                 self.drain_decoder = False
                 continue
@@ -164,20 +180,20 @@ cdef class Archive:
         self.decoded_len = out.pos
         self.decoded_total += out.pos
         if self.decoded_total > LIMIT:
-            raise ValueError('decoded archive exceeds limit')
+            raise ValueError("decoded archive exceeds limit")
         if status == 0:
             if inp.pos != inp.size:
-                raise ValueError('trailing data after Zstandard frame')
+                raise ValueError("trailing data after Zstandard frame")
             self._refill()
             if self.input_data:
-                raise ValueError('trailing data after Zstandard frame')
+                raise ValueError("trailing data after Zstandard frame")
             self.input_finished = True
 
     cdef Py_ssize_t read(self, unsigned char* dest, Py_ssize_t n) except -1:
         cdef Py_ssize_t total = 0
         cdef size_t take
         if n < 0:
-            raise ValueError('a bounded read size is required')
+            raise ValueError("a bounded read size is required")
         while total < n:
             if self.decoded_pos == self.decoded_len:
                 if self.input_finished:
@@ -193,7 +209,7 @@ cdef class Archive:
     cdef int _emit(self, size_t n) except -1:
         cdef object data, written
         if self.output_total + n > LIMIT:
-            raise ValueError('output exceeds limit')
+            raise ValueError("output exceeds limit")
         if self.write_buffer is not None:
             # The sink consumes this view synchronously; its owner stays alive.
             data = self.output_view[:n]
@@ -205,7 +221,7 @@ cdef class Archive:
             data = (<char*>self.output)[:n]
             written = self.sink.write(data)
         if written != n:
-            raise OSError('short write to output')
+            raise OSError("short write to output")
         self.output_total += n
         return 0
 
@@ -222,7 +238,7 @@ cdef class Archive:
             out.pos = self.output_pos
             status = ZSTD_compressStream2(<ZSTD_CCtx*>self.encoder, &out, &inp, directive)
             if ZSTD_isError(status):
-                raise ValueError('could not encode Zstandard frame')
+                raise ValueError("could not encode Zstandard frame")
             self.output_pos = out.pos
             if self.output_pos == OUTPUT_CHUNK:
                 self._emit(self.output_pos)
@@ -237,9 +253,12 @@ cdef class Archive:
     cdef int write(self, const unsigned char* data, Py_ssize_t n, bint force) except -1:
         cdef size_t take, pos = 0
         if n < 0 or self.output_finished:
-            raise ValueError('invalid archive write')
-        if <uint64_t>n > LIMIT - self.written_total or (self.known_size and <uint64_t>n > self.content_size - self.written_total):
-            raise ValueError('encoded data exceeds declared size')
+            raise ValueError("invalid archive write")
+        if (
+            <uint64_t>n > LIMIT - self.written_total
+            or (self.known_size and <uint64_t>n > self.content_size - self.written_total)
+        ):
+            raise ValueError("encoded data exceeds declared size")
         self.written_total += n
         if self.raw_output:
             while pos < <size_t>n:
@@ -269,15 +288,15 @@ cdef class Archive:
 
     cdef void finish(self) except *:
         if self.output_finished:
-            raise ValueError('archive already finished')
+            raise ValueError("archive already finished")
         if self.known_size and self.written_total != self.content_size:
-            raise ValueError('encoded data does not match declared size')
+            raise ValueError("encoded data does not match declared size")
         if self.decoded_pos != self.decoded_len:
-            raise ValueError('unconsumed decoded data')
+            raise ValueError("unconsumed decoded data")
         while not self.input_finished:
             self._decode()
             if self.decoded_len:
-                raise ValueError('unconsumed decoded data')
+                raise ValueError("unconsumed decoded data")
         if self.raw_output:
             if self.output_pos:
                 self._emit(self.output_pos)

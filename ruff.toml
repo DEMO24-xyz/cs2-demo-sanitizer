@@ -1,0 +1,6 @@
+line-length = 100
+force-exclude = true
+extend-exclude = ["test*", "**/test*", "sample-demos", "*.dem", "*.dem.*"]
+
+[format]
+quote-style = "double"

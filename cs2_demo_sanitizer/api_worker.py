@@ -1,4 +1,5 @@
 """Isolated, deadline-bound processing for API downloads."""
+
 import asyncio
 import json
 import re
@@ -11,7 +12,7 @@ from cramjam import DecompressionError
 
 from . import sources
 
-MAX_BYTES = 4 * 1024 ** 3
+MAX_BYTES = 4 * 1024**3
 DEADLINE = 600
 SOCKET_BUFFER_SIZE = 256 * 1024
 
@@ -80,10 +81,13 @@ class _StreamOutput:
 
 class _BufferStreamOutput(_StreamOutput):
     """Worker stdout consumes each view before the native buffer is reused."""
+
     write_buffer = _StreamOutput.write
 
 
-def _process_stream(url, output, raw=False, *, borrowed_buffer=False, replacement_stats=None, no_id=False):
+def _process_stream(
+    url, output, raw=False, *, borrowed_buffer=False, replacement_stats=None, no_id=False
+):
     try:
         if replacement_stats is not None:
             from ._replacement_stream_native import stream
@@ -117,9 +121,12 @@ def _process_stream(url, output, raw=False, *, borrowed_buffer=False, replacemen
             while tb is not None:
                 module = tb.tb_frame.f_globals.get("__name__", "")
                 filename = tb.tb_frame.f_code.co_filename.rsplit("/", 1)[-1]
-                if (isinstance(module, str) and module.startswith("cs2_demo_sanitizer.") and
-                        re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}\.(?:py|pyx)", filename) and
-                        1 <= tb.tb_lineno <= 1_000_000):
+                if (
+                    isinstance(module, str)
+                    and module.startswith("cs2_demo_sanitizer.")
+                    and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}\.(?:py|pyx)", filename)
+                    and 1 <= tb.tb_lineno <= 1_000_000
+                ):
                     location = f"{filename}:{tb.tb_lineno}"
                 tb = tb.tb_next
             cause = cause.__cause__
@@ -133,8 +140,12 @@ def _main():
         request = json.load(sys.stdin)
         replacement_stats = {} if request.get("replace") is True else None
         read_ns, write_ns = _process_stream(
-            request["url"], sys.stdout.buffer, request.get("raw") is True, borrowed_buffer=True,
-            replacement_stats=replacement_stats, no_id=request.get("no_id") is True
+            request["url"],
+            sys.stdout.buffer,
+            request.get("raw") is True,
+            borrowed_buffer=True,
+            replacement_stats=replacement_stats,
+            no_id=request.get("no_id") is True,
         )
         response = {"ok": True}
         # Older servers require the exact {"ok": true} response.
@@ -167,14 +178,18 @@ async def stream_job(url, on_chunk, raw=False, replace=False, no_id=False):
             reader.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, SOCKET_BUFFER_SIZE)
             writer.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SOCKET_BUFFER_SIZE)
             process = await asyncio.create_subprocess_exec(
-                sys.executable, "-m", "cs2_demo_sanitizer.api_worker",
-                stdin=asyncio.subprocess.PIPE, stdout=writer,
+                sys.executable,
+                "-m",
+                "cs2_demo_sanitizer.api_worker",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=writer,
                 stderr=asyncio.subprocess.PIPE,
             )
     except BaseException:
         reader.close()
         raise
     try:
+
         async def exchange():
             payload = {"url": url, "stats": True, "raw": raw, "error_location": True}
             if replace:
@@ -201,7 +216,11 @@ async def stream_job(url, on_chunk, raw=False, replace=False, no_id=False):
                 result = json.loads(control)
                 if isinstance(result, dict) and result.keys() == {"ok"} and result["ok"] is True:
                     return
-                if isinstance(result, dict) and result.keys() == {"ok", "stats"} and result["ok"] is True:
+                if (
+                    isinstance(result, dict)
+                    and result.keys() == {"ok", "stats"}
+                    and result["ok"] is True
+                ):
                     stats = result["stats"]
                     timings = {"cpu_ms", "read_ms", "write_ms"}
                     expected = timings | {"replaced", "silenced"} if replace else timings
@@ -216,13 +235,20 @@ async def stream_job(url, on_chunk, raw=False, replace=False, no_id=False):
                 if type(status) is not int or not isinstance(code, str):
                     raise ValueError
                 location = result.get("location")
-                if location is not None and (code != "invalid_demo" or
-                        not isinstance(location, str) or
-                        not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}\.(?:py|pyx):[1-9][0-9]{0,5}|[A-Za-z_][A-Za-z0-9_]{0,63}\.(?:py|pyx):1000000", location)):
+                if location is not None and (
+                    code != "invalid_demo"
+                    or not isinstance(location, str)
+                    or not re.fullmatch(
+                        r"[A-Za-z_][A-Za-z0-9_]{0,63}\.(?:py|pyx):[1-9][0-9]{0,5}|"
+                        r"[A-Za-z_][A-Za-z0-9_]{0,63}\.(?:py|pyx):1000000",
+                        location,
+                    )
+                ):
                     raise ValueError
                 raise JobError(status, code, location)
             except (ValueError, KeyError, TypeError, AttributeError):
                 raise JobError(500, "internal_error") from None
+
         try:
             return await asyncio.wait_for(exchange(), DEADLINE)
         except asyncio.TimeoutError:

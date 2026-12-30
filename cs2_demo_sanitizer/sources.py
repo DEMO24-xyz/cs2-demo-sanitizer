@@ -76,7 +76,7 @@ class _ResponseBody(io.RawIOBase):
                 raise _FramingError("Incomplete HTTP response")
             self.done = True
             return 0
-        buffer[:len(data)] = data
+        buffer[: len(data)] = data
         if self.chunked:
             self.chunk_remaining -= len(data)
             if not self.chunk_remaining and self.response.fp.read(2) != b"\r\n":
@@ -91,9 +91,15 @@ def _target(url):
         raise ValueError("Invalid HTTPS URL")
     try:
         parts = urlsplit(url)
-        if (parts.scheme.lower() != "https" or not parts.netloc or not parts.hostname
-                or parts.username is not None or parts.password is not None
-                or "#" in url or "\\" in parts.netloc):
+        if (
+            parts.scheme.lower() != "https"
+            or not parts.netloc
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or "#" in url
+            or "\\" in parts.netloc
+        ):
             raise ValueError
         port = parts.port
         # Derive the request target from the original string, preserving even a
@@ -137,7 +143,9 @@ def open_url(url: str):
                 raise ValueError("Unsupported HTTP content encoding")
             lengths = response.headers.get_all("Content-Length", [])
             transfers = response.headers.get_all("Transfer-Encoding", [])
-            if transfers and (lengths or len(transfers) != 1 or transfers[0].strip().lower() != "chunked"):
+            if transfers and (
+                lengths or len(transfers) != 1 or transfers[0].strip().lower() != "chunked"
+            ):
                 raise ValueError("Unsupported HTTP response framing")
             if len(lengths) > 1 or (lengths and not re.fullmatch(r"[0-9]+", lengths[0].strip())):
                 raise ValueError("Invalid HTTP content length")
@@ -172,7 +180,7 @@ class SourceError(Exception):
         self.code = code
 
 
-_MAX_SOURCE_BYTES = 4 * 1024 ** 3
+_MAX_SOURCE_BYTES = 4 * 1024**3
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -216,7 +224,7 @@ class _RestrictedBody(_ResponseBody):
             total = 0
             while total < min(len(buffer), 4):
                 allowed = min(len(buffer) - total, _MAX_SOURCE_BYTES - self.total + 1)
-                count = self._readinto(memoryview(buffer)[total:total + allowed])
+                count = self._readinto(memoryview(buffer)[total : total + allowed])
                 self.total += count
                 if self.total > _MAX_SOURCE_BYTES:
                     raise SourceError(413, "source_too_large")
@@ -245,9 +253,15 @@ def _restricted_address(host):
             if family not in (socket.AF_INET, socket.AF_INET6):
                 raise SourceError(400, "disallowed_destination")
             address = ipaddress.ip_address(sockaddr[0])
-            if (not address.is_global or address.is_multicast or address.is_reserved
-                    or address.is_unspecified or address.is_loopback or address.is_link_local
-                    or getattr(address, "ipv4_mapped", None) is not None):
+            if (
+                not address.is_global
+                or address.is_multicast
+                or address.is_reserved
+                or address.is_unspecified
+                or address.is_loopback
+                or address.is_link_local
+                or getattr(address, "ipv4_mapped", None) is not None
+            ):
                 raise SourceError(400, "disallowed_destination")
         return addresses[0]
     except SourceError:
@@ -264,9 +278,12 @@ def open_restricted_url(url):
     try:
         host, port, target = _target(url)
         parts = urlsplit(url)
-        if (port not in (None, 443) or not host.isascii()
-                or not re.fullmatch(r"[A-Za-z0-9.-]+", host)
-                or not parts.netloc.isascii()):
+        if (
+            port not in (None, 443)
+            or not host.isascii()
+            or not re.fullmatch(r"[A-Za-z0-9.-]+", host)
+            or not parts.netloc.isascii()
+        ):
             raise SourceError(400, "disallowed_destination")
     except ValueError:
         raise SourceError(400, "invalid_url") from None
@@ -276,7 +293,9 @@ def open_restricted_url(url):
     try:
         try:
             connection = _PinnedHTTPSConnection(host, address)
-            connection.request("GET", target, headers={"Host": parts.netloc, "Accept-Encoding": "identity"})
+            connection.request(
+                "GET", target, headers={"Host": parts.netloc, "Accept-Encoding": "identity"}
+            )
             response = connection.getresponse()
             if response.status != 200:
                 if response.status == 403:
@@ -289,11 +308,22 @@ def open_restricted_url(url):
             transfers = response.headers.get_all("Transfer-Encoding", [])
             if any(value.strip().lower() != "identity" for value in encodings):
                 raise SourceError(502, "upstream_encoding_error")
-            if ((transfers and (lengths or len(transfers) != 1
-                                      or transfers[0].strip().lower() != "chunked"))
-                    or len(lengths) > 1
-                    or (lengths and (not re.fullmatch(r"[0-9]+", lengths[0].strip())
-                                     or len(lengths[0].strip()) > 20))):
+            if (
+                (
+                    transfers
+                    and (
+                        lengths or len(transfers) != 1 or transfers[0].strip().lower() != "chunked"
+                    )
+                )
+                or len(lengths) > 1
+                or (
+                    lengths
+                    and (
+                        not re.fullmatch(r"[0-9]+", lengths[0].strip())
+                        or len(lengths[0].strip()) > 20
+                    )
+                )
+            ):
                 raise SourceError(502, "upstream_framing_error")
             length = int(lengths[0].strip()) if lengths else None
             if length is not None and length > _MAX_SOURCE_BYTES:

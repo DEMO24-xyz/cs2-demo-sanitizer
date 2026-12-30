@@ -5,6 +5,7 @@
 Use --unprofiled for a baseline.
 Use --no-id, --replace or both to measure the corresponding native stream.
 """
+
 import argparse
 import cProfile
 from pathlib import Path
@@ -52,10 +53,13 @@ def main():
         elapsed_wall, elapsed_cpu = perf_counter() - wall, process_time() - cpu
     if profiler:
         profiler.dump_stats(str(args.stats))
-    print(f"input={args.input} profiled={not args.unprofiled} "
-          f"no_id={args.no_id} replace={args.replace} "
-          f"wall={elapsed_wall:.3f}s cpu={elapsed_cpu:.3f}s "
-          f"bytes={sink.bytes} writes={sink.writes}", flush=True)
+    print(
+        f"input={args.input} profiled={not args.unprofiled} "
+        f"no_id={args.no_id} replace={args.replace} "
+        f"wall={elapsed_wall:.3f}s cpu={elapsed_cpu:.3f}s "
+        f"bytes={sink.bytes} writes={sink.writes}",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

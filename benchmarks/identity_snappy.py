@@ -7,6 +7,7 @@ From the project root run
 
 To measure another build, use its absolute package parent as PYTHONPATH.
 """
+
 import argparse
 import hashlib
 import json
@@ -27,17 +28,17 @@ def record(size):
         data.extend(rng.randbytes(rng.randrange(8, 33)))
         for length in (rng.randrange(4, 12), rng.randrange(48, 193)):
             start = rng.randrange(max(0, len(data) - 8192), len(data))
-            data.extend(data[start:start + length])
+            data.extend(data[start : start + length])
     return bytes(data[:size])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--warmups', type=int, default=1)
-    parser.add_argument('--repeats', type=int, default=7)
+    parser.add_argument("--warmups", type=int, default=1)
+    parser.add_argument("--repeats", type=int, default=7)
     args = parser.parse_args()
     if args.warmups < 0 or args.repeats < 1:
-        parser.error('warmups must be nonnegative and repeats must be positive')
+        parser.error("warmups must be nonnegative and repeats must be positive")
     results = []
     for size in SIZES:
         data = record(size)
@@ -54,17 +55,33 @@ def main():
                 digest.update(output)
             observed = digest.hexdigest()
             if signature is not None and signature != observed:
-                raise RuntimeError('encoder output changed between repetitions')
+                raise RuntimeError("encoder output changed between repetitions")
             signature = observed
             if iteration >= args.warmups:
-                timings.append({'cpu_s': cpu, 'wall_s': wall})
-        results.append({'size': size, 'budget': budget, 'encodes': ENCODES,
-                        'output_sha256': signature, 'runs': timings,
-                        'median_cpu_s': statistics.median(t['cpu_s'] for t in timings),
-                        'median_wall_s': statistics.median(t['wall_s'] for t in timings)})
-    print(json.dumps({'native': native.__file__, 'warmups': args.warmups,
-                      'repeats': args.repeats, 'results': results}, indent=2))
+                timings.append({"cpu_s": cpu, "wall_s": wall})
+        results.append(
+            {
+                "size": size,
+                "budget": budget,
+                "encodes": ENCODES,
+                "output_sha256": signature,
+                "runs": timings,
+                "median_cpu_s": statistics.median(t["cpu_s"] for t in timings),
+                "median_wall_s": statistics.median(t["wall_s"] for t in timings),
+            }
+        )
+    print(
+        json.dumps(
+            {
+                "native": native.__file__,
+                "warmups": args.warmups,
+                "repeats": args.repeats,
+                "results": results,
+            },
+            indent=2,
+        )
+    )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

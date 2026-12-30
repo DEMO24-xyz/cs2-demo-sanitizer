@@ -1,5 +1,6 @@
 """LSB-first bit access for identity-bearing string tables."""
 
+
 cdef class Bits:
     cdef readonly bytearray data
     cdef readonly Py_ssize_t pos

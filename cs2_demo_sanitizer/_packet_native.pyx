@@ -1,8 +1,12 @@
 """Bounded native parser for packet message framing."""
+
 from libc.stdint cimport uint32_t, uint64_t, uint8_t
+
 from ._identity_proto_native cimport identity_handles
+
 from cpython.bytes cimport PyBytes_AS_STRING, PyBytes_GET_SIZE, PyBytes_FromStringAndSize
 from libc.string cimport memcpy
+
 from ._voice_native cimport voice_edit
 
 
@@ -113,7 +117,9 @@ cdef class _Frame:
     cdef bytes output
 
 
-cdef Py_ssize_t _scrub_range(uint8_t *buf, Py_ssize_t size, _Frame frame, object ids, object edits, uint8_t *base) except -1:
+cdef Py_ssize_t _scrub_range(
+    uint8_t *buf, Py_ssize_t size, _Frame frame, object ids, object edits, uint8_t *base
+) except -1:
     cdef uint64_t total = <uint64_t>size * 8
     cdef uint64_t pos = 0
     cdef uint64_t end, payload_start
@@ -155,19 +161,38 @@ cdef Py_ssize_t _scrub_range(uint8_t *buf, Py_ssize_t size, _Frame frame, object
             target = buf
             if frame is not None:
                 if frame.output is None:
-                    frame.output = PyBytes_FromStringAndSize(frame.data, PyBytes_GET_SIZE(frame.data))
+                    frame.output = PyBytes_FromStringAndSize(
+                        frame.data, PyBytes_GET_SIZE(frame.data)
+                    )
                 target = (<uint8_t *>PyBytes_AS_STRING(frame.output) +
                           (buf - <uint8_t *>PyBytes_AS_STRING(frame.data)))
             if msg_type == 47:
                 xuid = -1
                 count += voice_edit(target + (payload_start >> 3), <Py_ssize_t>length, shift, &xuid)
                 if ids is not None and xuid >= 0:
-                    count += edit_identity(target + (payload_start >> 3) + xuid, 8, shift, 47,
-                                           ids, edits, (buf - base) * 8 + <Py_ssize_t>payload_start + xuid * 8)
+                    count += edit_identity(
+                        target + (payload_start >> 3) + xuid,
+                        8,
+                        shift,
+                        47,
+                        ids,
+                        edits,
+                        (buf - base) * 8 + <Py_ssize_t>payload_start + xuid * 8
+                    )
             elif msg_type in (117, 118, 119, 305, 306):
-                count += edit_chat(target + (payload_start >> 3), <Py_ssize_t>length, shift, msg_type)
+                count += edit_chat(
+                    target + (payload_start >> 3), <Py_ssize_t>length, shift, msg_type
+                )
             if identity_handled:
-                count += edit_identity(target + (payload_start >> 3), <Py_ssize_t>length, shift, msg_type, ids, edits, (buf - base) * 8 + <Py_ssize_t>payload_start)
+                count += edit_identity(
+                    target + (payload_start >> 3),
+                    <Py_ssize_t>length,
+                    shift,
+                    msg_type,
+                    ids,
+                    edits,
+                    (buf - base) * 8 + <Py_ssize_t>payload_start
+                )
     if ids is not None and ids.pending_offset is not None:
         count += finish_tables(base, ids, edits)
     return count
@@ -192,9 +217,17 @@ cdef uint64_t _varint(const uint8_t *buf, Py_ssize_t end,
     raise ValueError("invalid varint")
 
 
-cdef Py_ssize_t _rewrite_range(uint8_t *buf, Py_ssize_t start,
-                               Py_ssize_t end, unsigned int first,
-                               unsigned int second, unsigned int depth, _Frame frame, object ids, object edits) except -1:
+cdef Py_ssize_t _rewrite_range(
+    uint8_t *buf,
+    Py_ssize_t start,
+    Py_ssize_t end,
+    unsigned int first,
+    unsigned int second,
+    unsigned int depth,
+    _Frame frame,
+    object ids,
+    object edits
+) except -1:
     cdef Py_ssize_t pos = start, value_start, value_end, count = 0
     cdef uint64_t key, size
     cdef unsigned int wire
@@ -226,13 +259,19 @@ cdef Py_ssize_t _rewrite_range(uint8_t *buf, Py_ssize_t start,
             if wire != 2:
                 raise ValueError("unexpected packet field type")
             if depth == 0 and second:
-                count += _rewrite_range(buf, value_start, value_end, first, second, 1, frame, ids, edits)
+                count += _rewrite_range(
+                    buf, value_start, value_end, first, second, 1, frame, ids, edits
+                )
             else:
-                count += _scrub_range(buf + value_start, value_end - value_start, frame, ids, edits, buf)
+                count += _scrub_range(
+                    buf + value_start, value_end - value_start, frame, ids, edits, buf
+                )
     return count
 
 
-cdef Py_ssize_t edit_packet(unsigned char* data, Py_ssize_t size, unsigned int kind, object ids=None, object edits=None) except -1:
+cdef Py_ssize_t edit_packet(
+    unsigned char* data, Py_ssize_t size, unsigned int kind, object ids=None, object edits=None
+) except -1:
     if kind == 7 or kind == 8 or kind == 15:
         return _rewrite_range(data, 0, size, 3, 0, 0, None, ids, edits)
     if kind == 13:
@@ -247,7 +286,14 @@ def scrub(bytes data not None):
     cdef _Frame frame = _Frame()
     cdef Py_ssize_t count
     frame.data = data
-    count = _scrub_range(<uint8_t *>PyBytes_AS_STRING(data), PyBytes_GET_SIZE(data), frame, None, None, <uint8_t *>PyBytes_AS_STRING(data))
+    count = _scrub_range(
+        <uint8_t *>PyBytes_AS_STRING(data),
+        PyBytes_GET_SIZE(data),
+        frame,
+        None,
+        None,
+        <uint8_t *>PyBytes_AS_STRING(data)
+    )
     return (frame.output if count else data), count
 
 
@@ -262,5 +308,15 @@ def rewrite(bytes data not None, tuple path not None):
     if len(path) == 2:
         second = path[1]
     frame.data = data
-    count = _rewrite_range(<uint8_t *>PyBytes_AS_STRING(data), 0, PyBytes_GET_SIZE(data), first, second, 0, frame, None, None)
+    count = _rewrite_range(
+        <uint8_t *>PyBytes_AS_STRING(data),
+        0,
+        PyBytes_GET_SIZE(data),
+        first,
+        second,
+        0,
+        frame,
+        None,
+        None
+    )
     return (frame.output if count else data), count
