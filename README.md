@@ -5,7 +5,7 @@
 >
 > AI coding agents contributed to the design, implementation, testing, code review, and documentation of this project under the maintainer’s direction.
 
-Silence voice chat and clear player text chat in CS2 SourceTV demos (`.dem.zst`). The sanitizer saves a new copy and leaves the original untouched.
+Using it in production requires integration tailored to your platform and use case, including how you retrieve recordings, control access and deliver sanitized copies.
 
 - **CLI** accepts local files and presigned HTTPS URLs.
 - **Magic Eraser** is a web app that accepts presigned HTTPS URLs. It can also replace speech with a sound and randomize SteamIDs.
@@ -36,6 +36,8 @@ printf '%s\n' "$DEMO_URL" | .venv/bin/python cs2-demo-sanitizer.py --url-stdin -
 **Keep signed URLs out of shell history.** Even a dry run downloads the entire demo.
 
 ## Browser quick start with Docker
+
+![Magic Eraser browser interface showing the signed URL field, Download button, and optional controls](docs/magic-eraser.png)
 
 Run Docker from the repository root.
 
