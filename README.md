@@ -1,4 +1,4 @@
-# CS2 Demo Sanitizer
+# CS2 Demo Sanitizer (Player Anonymizer)
 
 > [!NOTE]
 > **AI disclosure**
