@@ -2,17 +2,18 @@
 
 const form = document.querySelector('#scrub-form');
 const signedUrl = document.querySelector('#signed-url');
-const frame = document.querySelector('#download-frame');
-let submitted = false;
+let nextFrame = 0;
 
-function showError() {
-  signedUrl.setCustomValidity('Download failed.');
+function showError(code) {
+  const message = code === 'capacity_unavailable'
+    ? 'server at capacity'
+    : 'Download failed.';
+  signedUrl.setCustomValidity(message);
   signedUrl.reportValidity();
   signedUrl.setCustomValidity('');
 }
 
 form.addEventListener('submit', (event) => {
-  submitted = false;
   const url = signedUrl.value;
   try {
     if (new URL(url).protocol !== 'https:' || url !== url.trim()) throw new Error();
@@ -23,19 +24,26 @@ form.addEventListener('submit', (event) => {
     signedUrl.setCustomValidity('');
     return;
   }
-  submitted = true;
-});
 
-frame.addEventListener('load', () => {
-  if (!submitted) return;
-  try {
-    const body = frame.contentDocument.body;
-    const text = (body.querySelector('pre') || body).textContent;
-    const detail = JSON.parse(text);
-    if (!detail || typeof detail.error !== 'string') return;
-    showError();
-    submitted = false;
-  } catch (_) {
-    // An attachment does not expose its contents here; browser downloads show its status.
-  }
+  const frame = document.createElement('iframe');
+  frame.name = `download-frame-${++nextFrame}`;
+  frame.title = 'Download response';
+  frame.hidden = true;
+  frame.addEventListener('load', () => {
+    try {
+      const body = frame.contentDocument.body;
+      const text = (body.querySelector('pre') || body).textContent;
+      const detail = JSON.parse(text);
+      if (!detail || typeof detail.error !== 'string') return;
+      showError(detail.error);
+      clearTimeout(cleanupTimer);
+      frame.remove();
+    } catch (_) {
+      // Attachments do not expose their contents, and the initial frame may be empty.
+    }
+  });
+  document.body.appendChild(frame);
+  form.target = frame.name;
+  // Attachments may never fire load; allow the 10-minute processing limit plus grace.
+  const cleanupTimer = setTimeout(() => frame.remove(), 12 * 60 * 1000);
 });

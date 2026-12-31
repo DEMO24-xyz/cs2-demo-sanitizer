@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 import logging
+import os
 import re
 import time
 from pathlib import Path
@@ -256,8 +257,12 @@ def create_app():
             "Browser downloads require the native streaming engine and its codec libraries; "
             "build the native extensions before starting the API"
         ) from exc
+    configured_capacity = os.environ.get("MAX_CONCURRENT_DOWNLOADS", "8")
+    if not re.fullmatch(r"[0-9]+", configured_capacity) or int(configured_capacity) < 1:
+        raise ValueError("MAX_CONCURRENT_DOWNLOADS must be a positive integer")
+    capacity = int(configured_capacity)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    busy = False
+    active_downloads = 0
 
     app.add_middleware(DisconnectGuard)
     app.add_middleware(_Headers)
@@ -364,16 +369,17 @@ def create_app():
         )
 
     def prepare_download(url, filename, request_id, raw=False, replace=False, no_id=False):
-        nonlocal busy
-        if busy:
+        nonlocal active_downloads
+        if active_downloads >= capacity:
             return _error(503, "capacity_unavailable", request_id, {"Retry-After": "1"})
-        busy = True
 
         def cleanup():
-            nonlocal busy
-            busy = False
+            nonlocal active_downloads
+            active_downloads -= 1
 
-        return _DownloadResponse(url, filename, cleanup, request_id, raw, replace, no_id)
+        response = _DownloadResponse(url, filename, cleanup, request_id, raw, replace, no_id)
+        active_downloads += 1
+        return response
 
     return app
 

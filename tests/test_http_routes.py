@@ -19,7 +19,8 @@ RAW_MAGIC = b'PBDEMS2\0'
 
 class DownloadTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.app = api.create_app()
+        with patch.dict('os.environ', {'MAX_CONCURRENT_DOWNLOADS': '1'}):
+            self.app = api.create_app()
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url='http://test')
 
     async def asyncTearDown(self):
@@ -139,7 +140,7 @@ class DownloadTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(messages[0]['status'], 200)
                 self.assertEqual(messages[1]['body'], ZSTD_MAGIC + b'prefix')
                 self.assertTrue(messages[1]['more_body'])
-                busy = await self.client.get('/download', params={'signedUrl': URL})
+                busy = await asyncio.wait_for(self.client.get('/download', params={'signedUrl': URL}), 2)
                 self.assertEqual(busy.status_code, 503)
                 self.assertEqual(busy.headers['retry-after'], '1')
                 proceed.set()
@@ -239,6 +240,80 @@ api_worker._main()
                     self.assertIn(b'preserve', data)
 
 
+class OverlappingDownloadTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        with patch.dict('os.environ', {'MAX_CONCURRENT_DOWNLOADS': '2'}):
+            self.app = api.create_app()
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url='http://test')
+        self.addAsyncCleanup(self.client.aclose)
+
+    async def _check_overlapping_worker_isolation(self, disconnect):
+        first_started, second_started = asyncio.Event(), asyncio.Event()
+        release_first, release_second, first_stopped = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        queue = asyncio.Queue()
+        queue.put_nowait({'type': 'http.request', 'body': b'', 'more_body': False})
+
+        async def worker(url, write):
+            if url.endswith('&job=first'):
+                try:
+                    await write(ZSTD_MAGIC + b'first')
+                    first_started.set()
+                    await release_first.wait()
+                    raise api.JobError(422, 'invalid_demo')
+                finally:
+                    first_stopped.set()
+            elif url.endswith('&job=second'):
+                await write(ZSTD_MAGIC + b'second')
+                second_started.set()
+                await release_second.wait()
+                await write(b'-finished')
+            else:
+                await write(ZSTD_MAGIC + b'reused')
+
+        async def send(message):
+            if message['type'] == 'http.response.start':
+                self.assertEqual(message['status'], 200)
+
+        scope = {'type': 'http', 'method': 'GET', 'path': '/download',
+                 'query_string': urlencode({'signedUrl': URL + '&job=first'}).encode(), 'headers': []}
+        with patch.object(api, 'stream_job', worker):
+            first = asyncio.create_task(self.app(scope, queue.get, send))
+            second = None
+            try:
+                await asyncio.wait_for(first_started.wait(), 2)
+                second = asyncio.create_task(self.client.get('/download', params={'signedUrl': URL + '&job=second'}))
+                await asyncio.wait_for(second_started.wait(), 2)
+                busy = await asyncio.wait_for(self.client.get('/download', params={'signedUrl': URL}), 2)
+                self.assertEqual(busy.status_code, 503)
+                if disconnect:
+                    queue.put_nowait({'type': 'http.disconnect'})
+                    await asyncio.wait_for(first, 2)
+                else:
+                    release_first.set()
+                    with self.assertRaisesRegex(RuntimeError, '^download failed$'):
+                        await asyncio.wait_for(first, 2)
+                self.assertTrue(first_stopped.is_set())
+                self.assertFalse(second.done())
+                reused = await asyncio.wait_for(self.client.get('/download', params={'signedUrl': URL}), 2)
+                self.assertEqual((reused.status_code, reused.content), (200, ZSTD_MAGIC + b'reused'))
+                release_second.set()
+                response = await asyncio.wait_for(second, 2)
+                self.assertEqual((response.status_code, response.content), (200, ZSTD_MAGIC + b'second-finished'))
+            finally:
+                release_first.set()
+                release_second.set()
+                for task in (first, second):
+                    if task is not None and not task.done():
+                        task.cancel()
+                await asyncio.gather(*(task for task in (first, second) if task is not None), return_exceptions=True)
+
+    async def test_overlapping_failure_keeps_other_worker_running_and_reuses_slot(self):
+        await self._check_overlapping_worker_isolation(disconnect=False)
+
+    async def test_overlapping_disconnect_keeps_other_worker_running_and_reuses_slot(self):
+        await self._check_overlapping_worker_isolation(disconnect=True)
+
+
 class FormParser(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -280,7 +355,8 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((inputs['format']['type'], inputs['format']['value']), ('hidden', 'zst'))
             for name in ('replace', 'noId'):
                 self.assertEqual((inputs[name]['type'], inputs[name]['value']), ('checkbox', '1'))
-            self.assertTrue(any(f.get('name') == parser.form['target'] and 'hidden' in f for f in parser.frames))
+            self.assertNotIn('target', parser.form)
+            self.assertFalse(parser.frames)
             for path, content_type in [('/style.css', 'text/css'), ('/app.js', 'application/javascript')]:
                 asset = await client.get(path)
                 self.assertEqual(asset.status_code, 200)

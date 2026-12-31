@@ -11,7 +11,7 @@
 </head>
 <body>
   <main class="shell">
-    <form id="scrub-form" method="get" action="/download" target="download-frame" autocomplete="off">
+    <form id="scrub-form" method="get" action="/download" autocomplete="off">
       <div class="download-row">
         <input id="signed-url" name="signedUrl" type="url" inputmode="url" aria-label="Signed demo URL" required pattern="https://.+" autocomplete="off" spellcheck="false">
         <button id="submit" type="submit">Download</button>
@@ -20,7 +20,6 @@
       <label class="format-option"><input type="checkbox" name="replace" value="1"> Replace </label>
       <label class="format-option"><input type="checkbox" name="noId" value="1"> no id </label>
     </form>
-    <iframe name="download-frame" id="download-frame" title="Download response" hidden></iframe>
   </main>
 </body>
 </html>

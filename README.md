@@ -61,7 +61,9 @@ Send `GET /download` with these form-encoded query parameters.
 | `replace=1` | Replace speech with the bundled sound |
 | `noId=1` | Randomize SteamIDs |
 
-Each process handles one job at a time and returns HTTP 503 when busy. Input and output are each limited to 4 GiB. Processing times out after 10 minutes.
+Each server process handles up to 8 downloads at once by default. One user can use all 8 slots, or several users can share them. Set `MAX_CONCURRENT_DOWNLOADS` to a positive integer before startup to change the limit. When all slots are in use, the server returns HTTP 503 with `Retry-After: 1` without queuing the request.
+
+Each download has a 4 GiB input limit, a 4 GiB output limit and a 10-minute processing timeout.
 
 **Anyone who can reach the service can submit jobs.** When deploying beyond localhost, protect signed URLs and limit resource use.
 

@@ -33,7 +33,7 @@ During verification, both paths check the offsets, decoded length and frame dige
 
 ## Magic Eraser · verify while streaming
 
-[FastAPI](../cs2_demo_sanitizer/api.py) accepts one active download per server process. A [worker subprocess](../cs2_demo_sanitizer/api_worker.py) reads the signed URL and sends output through a bounded buffer. The browser requests Zstandard output. API clients can also request an uncompressed demo.
+[FastAPI](../cs2_demo_sanitizer/api.py) accepts up to 8 active downloads per server process by default, configurable at startup with the positive integer `MAX_CONCURRENT_DOWNLOADS`. Requests over capacity receive HTTP 503 and are not queued. A [worker subprocess](../cs2_demo_sanitizer/api_worker.py) reads the signed URL and sends output through a bounded buffer. The browser requests Zstandard output. API clients can also request an uncompressed demo.
 
 The [native stream](../cs2_demo_sanitizer/_stream_native.pyx) checks each rewritten [Snappy block](../cs2_demo_sanitizer/_snappy_native.pyx). When only literal bytes change, it checks that every unchanged copy still produces the intended bytes. It decodes repaired or recompressed blocks again. `DEBUG_VERIFY_SNAPPY=1` forces that second decode for every rewritten block.
 
